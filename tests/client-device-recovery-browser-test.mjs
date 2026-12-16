@@ -49,6 +49,12 @@ async function fixture(width) {
       rpc:async (name, args) => {
         window.testCalls.push({ name, args:structuredClone(args) });
         if (name === 'login_client_access') return { data:[{ session_token:sessionToken }], error:null };
+        if (name === 'restore_client_session' && window.singleVisit) return {data:[{
+          normalized_phone:null, session_expires_at:'2099-12-01T10:00:00.000Z'
+        }], error:null, status:200 };
+        if (name === 'get_client_identity_context_v155' && window.singleVisit) return {data:{
+          schema:'client-commerce-v1', scope:'booking', bookings:[{ ...recoveredBooking, manage_token:null, total_price_rub:null }]
+        },error:null};
         if (name === 'restore_client_session') return { data:[{
           normalized_phone:'+79990000000', session_expires_at:'2099-12-01T10:00:00.000Z'
         }], error:null, status:200 };
@@ -78,6 +84,13 @@ try {
       scrollWidth:element.scrollWidth
     }));
     assert.equal(dimensions.scrollWidth, dimensions.clientWidth, `no overflow at ${width}px`);
+    await page.evaluate(async () => { window.singleVisit = true; await openAccount(); });
+    await page.getByText('Доступ к одной записи').waitFor();
+    assert.equal(await page.locator('#clientRotateCode').isVisible(), false);
+    assert.equal(await page.locator('a[href*="token="]').count(), 0);
+    await page.getByText('Уточните у мастера').waitFor();
+    await page.locator('[data-personal-booking]').click();
+    await page.locator('#personalBookingUrl').waitFor();
     calls.push(...await page.evaluate(() => window.testCalls));
     await page.close();
   }

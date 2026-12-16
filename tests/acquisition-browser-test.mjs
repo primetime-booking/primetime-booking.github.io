@@ -111,6 +111,12 @@ try {
     assert.equal(track?.args.p_utm_content, 'general');
   }
 
+  assert.equal(await page.locator('.widget-bookings:visible').count(), 0);
+  await page.goto(`${origin}/?org=studio-one&embed=1`);
+  await page.locator('[data-service]').first().waitFor();
+  const entry = page.getByRole('link', {name:'Мои записи', exact:true});
+  await entry.waitFor();
+  assert.equal(await entry.getAttribute('href'), 'my-bookings.html');
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
   await context.close();

@@ -30,7 +30,7 @@ const OPTIONAL_ASSETS = [
   './booking.html',
   './booking.js?v=811',
   './my-bookings.html',
-  './my-bookings.js?v=4',
+  './my-bookings.js?v=5',
   './waitlist.html',
   './waitlist.js?v=811',
   './messages.html',
