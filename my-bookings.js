@@ -10,6 +10,7 @@ let smsPhone = '';
 let smsCodeRequested = false;
 let socialAuthUser = null;
 let accountRestoreAttempt = null;
+let bookingOnly = false;
 
 function applyStoredClientTheme() {
   const catalog = window.MinutaThemeCatalog;
@@ -68,6 +69,33 @@ function paymentSummary(item) {
 }
 function bookingDate(item) { const date = new Date(`${item.booking_date}T12:00:00`); return date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
 function bookingManageUrl(token) { const url = new URL('booking.html', location.href); url.hash = `token=${encodeURIComponent(token)}`; return url.href; }
+// Accept only a confirmation link. Never navigate to pasted input.
+function personalBookingToken(raw) {
+  const match = /^https:\/\/primetime-booking\.github\.io\/booking\.html[?#]token=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(raw.trim());
+  return match?.[1] || '';
+}
+function bindPersonalBooking() {
+  const form = $('#personalBookingForm');
+  if (!form) return;
+  const input = $('#personalBookingUrl');
+  const error = $('#personalBookingError');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const token = personalBookingToken(input.value);
+    const empty = !input.value.trim();
+    input.value = '';
+    if (!token) {
+      showError(error, empty ? 'Вставьте личную ссылку из подтверждения.' : 'Ссылка не подходит. Скопируйте полную ссылку на управление записью из подтверждения.');
+      input.focus();
+      return;
+    }
+    error.hidden = true;
+    location.assign(bookingManageUrl(token));
+  });
+  form.querySelector('button').disabled = false;
+  window.addEventListener('pagehide', () => { input.value = ''; });
+}
+bindPersonalBooking();
 function bookingMessagesUrl(code) { const url = new URL('messages.html', location.href); url.searchParams.set('booking', String(code || '')); return url.href; }
 function repeatBookingUrl(serviceId) { const url = new URL('index.html', location.href); url.searchParams.set('service', serviceId); url.searchParams.set('repeat', '1'); return url.href; }
 function ratingStars(value) { const rating = Math.max(0, Math.min(5, Number(value) || 0)); return `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`; }
@@ -76,27 +104,32 @@ function renderBookings(items) {
   const list = $('#clientBookingsList');
   list.hidden = !items.length;
   $('#clientBookingsEmpty').hidden = Boolean(items.length);
-  bookingsByToken = new Map(items.map(item => [String(item.manage_token), item]));
+  bookingsByToken = new Map(items.filter(item => item.manage_token).map(item => [String(item.manage_token), item]));
   list.innerHTML = items.map(item => {
     const reviewed = Number(item.review_rating) > 0;
     const repeat = item.service_active && /^[0-9a-f-]{36}$/i.test(item.service_id || '')
       ? `<a class="client-booking-action repeat-action" href="${escapeHtml(repeatBookingUrl(item.service_id))}">Записаться снова</a>` : '';
-    const review = item.review_eligible
+    const review = item.manage_token && item.review_eligible
       ? `<button class="client-booking-action review-action" type="button" data-open-review="${escapeHtml(item.manage_token)}">${reviewed ? 'Изменить отзыв' : 'Оставить отзыв'}</button>` : '';
+    const management = item.manage_token ? `<a class="primary" href="${escapeHtml(bookingManageUrl(item.manage_token))}">${['cancelled', 'completed', 'no_show'].includes(item.status) ? 'Посмотреть запись' : 'Управлять записью'}</a>` : '<a class="client-booking-action" href="#personalBooking" data-personal-booking>Открыть по личной ссылке</a>';
     const messages = item.booking_code
       ? `<a class="client-booking-action" href="${escapeHtml(bookingMessagesUrl(item.booking_code))}">Сообщения</a>` : '';
     const reviewResult = reviewed ? `<div class="client-review-result"><span aria-label="Ваша оценка: ${item.review_rating} из 5">${ratingStars(item.review_rating)}</span>${item.review_text ? `<p>${escapeHtml(item.review_text)}</p>` : ''}</div>` : '';
-    return `<article class="client-booking-item status-${escapeHtml(item.status)}"><div class="client-booking-item-head"><span>${escapeHtml(statusLabel(item.status))}</span><small>${escapeHtml(item.performer_name)}</small></div><h2>${escapeHtml(serviceName(item.service_name))}</h2><div class="client-booking-when"><strong>${escapeHtml(bookingDate(item))}</strong><span>${escapeHtml(String(item.booking_time).slice(0, 5))} · ${escapeHtml(item.duration_minutes)} мин</span></div><div class="client-booking-meta"><span>Стоимость <strong>${escapeHtml(money(item.price_rub))}</strong></span>${Number(item.deposit_amount_rub || 0) > 0 ? `<span>Предоплата <strong>${escapeHtml(paymentSummary(item))}</strong></span>` : ''}</div>${reviewResult}<div class="client-booking-actions"><a class="primary" href="${escapeHtml(bookingManageUrl(item.manage_token))}">${['cancelled', 'completed', 'no_show'].includes(item.status) ? 'Посмотреть запись' : 'Управлять записью'}</a>${messages}${repeat}${review}</div></article>`;
+    return `<article class="client-booking-item status-${escapeHtml(item.status)}"><div class="client-booking-item-head"><span>${escapeHtml(statusLabel(item.status))}</span><small>${escapeHtml(item.performer_name)}</small></div><h2>${escapeHtml(serviceName(item.service_name))}</h2><div class="client-booking-when"><strong>${escapeHtml(bookingDate(item))}</strong><span>${escapeHtml(String(item.booking_time).slice(0, 5))} · ${escapeHtml(item.duration_minutes)} мин</span></div><div class="client-booking-meta"><span>Стоимость <strong>${item.price_rub == null ? 'Уточните у мастера' : escapeHtml(money(item.price_rub))}</strong></span>${Number(item.deposit_amount_rub || 0) > 0 ? `<span>Предоплата <strong>${escapeHtml(paymentSummary(item))}</strong></span>` : ''}</div>${reviewResult}<div class="client-booking-actions">${management}${messages}${repeat}${review}</div></article>`;
   }).join('');
 }
 
 async function loadBookings() {
+  const token = sessionToken;
   $('#clientBookingsLoading').hidden = false;
   $('#clientBookingsError').hidden = true;
+  $('#clientBookingsList').hidden = true;
+  $('#clientBookingsEmpty').hidden = true;
   let data = null;
   let error = null;
   for (const rpcName of ['get_client_bookings_v3', 'get_client_bookings_v2', 'get_client_bookings']) {
-    ({ data, error } = await db.rpc(rpcName, { p_session_token: sessionToken }));
+    ({ data, error } = await db.rpc(rpcName, { p_session_token: token }));
+    if (sessionToken !== token || bookingOnly) return false;
     if (!error) break;
   }
   $('#clientBookingsLoading').hidden = true;
@@ -169,12 +202,31 @@ async function openAccount() {
       return false;
     }
     const account = Array.isArray(data) && data.length === 1 ? data[0] : null;
-    if (!account?.normalized_phone || !Number.isFinite(Date.parse(account.session_expires_at))) throw new Error('restore_unconfirmed');
-    $('#clientAccountPhone').textContent = displayPhone(account.normalized_phone);
+    if (!account || !Number.isFinite(Date.parse(account.session_expires_at))) throw new Error('restore_unconfirmed');
+    let singleBooking = null;
+    if (account.normalized_phone === null) {
+      const result = await db.rpc('get_client_identity_context_v155', { p_session_token:attempt.token });
+      if (!isCurrent()) return false;
+      const context = result.data;
+      if (result.error || context?.schema !== 'client-commerce-v1' || context.scope !== 'booking' || !Array.isArray(context.bookings)
+        || context.bookings.length !== 1 || !context.bookings[0]?.booking_code) throw new Error('restore_unconfirmed');
+      const item = context.bookings[0];
+      singleBooking = { booking_code:item.booking_code, performer_name:item.performer_name, service_name:item.service_name,
+        status:['completed','no_show'].includes(item.visit_status) ? item.visit_status : item.status,
+        booking_date:item.booking_date, booking_time:item.booking_time, duration_minutes:item.duration_minutes, price_rub:item.total_price_rub };
+    } else if (!account.normalized_phone) throw new Error('restore_unconfirmed');
+    bookingOnly = Boolean(singleBooking);
+    $('#clientAccountPhone').textContent = singleBooking ? 'Доступ к одной записи' : displayPhone(account.normalized_phone);
+    $('#clientRotateCode').hidden = Boolean(singleBooking);
+    $('#clientCodeResult').hidden = true;
     $('#clientSocialLink').hidden = true;
     $('#clientRestoreCard').hidden = true;
     $('#clientBookingsCard').hidden = false;
-    await loadBookings();
+    if (singleBooking) {
+      $('#clientBookingsError').hidden = true;
+      $('#clientBookingsLoading').hidden = true;
+      renderBookings([singleBooking]);
+    } else await loadBookings();
     return isCurrent();
   } catch {
     if (!isCurrent()) return false;
@@ -410,10 +462,16 @@ $('#clientSmsChangePhone').addEventListener('click', changeClientSmsPhone);
 $('#clientLoginPhone').addEventListener('input', event => { event.target.value = formatPhone(event.target.value); });
 $('#clientLoginCode').addEventListener('input', event => { event.target.value = formatCode(event.target.value); });
 $('#clientLoginForm').addEventListener('submit', login);
-$('#clientRefresh').addEventListener('click', loadBookings);
+$('#clientRefresh').addEventListener('click', () => bookingOnly ? openAccount() : loadBookings());
 $('#clientRestoreRetry').addEventListener('click', openAccount);
 $('#clientRotateCode').addEventListener('click', rotateCode);
 $('#clientLogout').addEventListener('click', logout);
+$('#clientBookingsList').addEventListener('click', event => {
+  if (!event.target.closest('[data-personal-booking]')) return;
+  event.preventDefault();
+  $('#personalBooking').open = true;
+  $('#personalBookingUrl').focus();
+});
 $('#clientBookingsList').addEventListener('click', event => { const button = event.target.closest('[data-open-review]'); if (button) openReview(button.dataset.openReview); });
 document.querySelectorAll('[data-review-rating]').forEach(button => button.addEventListener('click', () => setReviewRating(button.dataset.reviewRating)));
 $('#reviewForm').addEventListener('submit', submitReview);

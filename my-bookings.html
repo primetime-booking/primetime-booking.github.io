@@ -12,6 +12,12 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=811">
   <link rel="stylesheet" href="client-themes.css?v=811">
+  <style>
+    .personal-booking { width:min(100%,520px); margin:0 auto 16px; padding:0 16px; background:var(--client-surface,#fff); border:1px solid var(--client-line,#e0e8e2); border-radius:16px }
+    .personal-booking summary { cursor:pointer; padding:15px 0; font-size:14px; font-weight:700; color:var(--client-ink,#183427) }
+    .personal-booking form { padding-bottom:16px }
+    .personal-booking .primary { width:100%; margin-top:12px }
+  </style>
 </head>
 <body class="manage-body client-account-body booking-client-page" data-client-theme="sage">
   <div class="ambient ambient-left"></div><div class="ambient ambient-right"></div>
@@ -20,6 +26,15 @@
     <a class="provider-link" href="index.html"><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#icon-plus"></use></svg><span>Новая запись</span></a>
   </header>
   <main class="client-account-layout">
+    <details class="personal-booking" id="personalBooking">
+      <summary>Открыть запись по личной ссылке</summary>
+      <form id="personalBookingForm" autocomplete="off" novalidate>
+        <label for="personalBookingUrl">Личная ссылка из подтверждения</label>
+        <input id="personalBookingUrl" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="https://…" aria-describedby="personalBookingError" required>
+        <p class="form-error" id="personalBookingError" role="alert" hidden></p>
+        <button class="primary" type="submit" disabled>Открыть запись</button>
+      </form>
+    </details>
     <section class="client-login-card" id="clientRestoreCard" hidden aria-labelledby="clientRestoreTitle">
       <small>Личный раздел</small><h1 id="clientRestoreTitle">Мои записи</h1>
       <p id="clientRestoreMessage" role="status">Проверяем сохранённый вход…</p>
@@ -91,6 +106,6 @@
   </dialog>
   <div class="toast" id="toast" hidden></div>
   <script src="vendor/supabase-2.112.4.min.js" integrity="sha384-yiVMs0R/Jyz7OhoXa/DsEMUSBLjEhr/QJta2ONO+zB6I8/GmNg/7AUFrZmAJV7KV"></script>
-  <script src="config.js?v=811"></script><script src="site-update.js?v=7" defer></script><script src="reliability.js?v=811"></script><script src="theme-catalog.js?v=811"></script><script src="phone-auth.js?v=811"></script><script src="social-auth.js?v=811"></script><script src="my-bookings.js?v=4" defer></script>
+  <script src="config.js?v=811"></script><script src="site-update.js?v=7" defer></script><script src="reliability.js?v=811"></script><script src="theme-catalog.js?v=811"></script><script src="phone-auth.js?v=811"></script><script src="social-auth.js?v=811"></script><script src="my-bookings.js?v=5" defer></script>
 </body>
 </html>
