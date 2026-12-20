@@ -31,7 +31,11 @@ jobs:
           node --check waitlist.js
           node --check sw.js
           node --check site-update.js
+          node --check vk-miniapp.js
+          node --check vk-miniapp-app-extract.js
+          node --check vk-miniapp-test.js
           node tests/client-pages-static-test.mjs
+          node tests/vk-miniapp-test.mjs
           node tests/sw-cache-failure-test.mjs
           node tests/catalog-root-router-test.mjs
           node availability-loading-recovery-test.mjs
