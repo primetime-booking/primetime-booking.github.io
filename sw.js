@@ -23,7 +23,8 @@ const CORE_ASSETS = [
   './booking-widgets.js?v=811',
   './telegram-auth.js?v=811',
   './code-scanner.js?v=811',
-  './app.js?v=3'
+  './external-analytics.js?v=812',
+  './app.js?v=4'
 ];
 
 const OPTIONAL_ASSETS = [
@@ -41,7 +42,7 @@ const OPTIONAL_ASSETS = [
   './phone-auth.js?v=811',
   './social-auth.js?v=811',
   './privacy.html',
-  './privacy.js?v=811',
+  './privacy.js?v=812',
   './terms.html',
   './legal-ux.css?v=811',
   './404.html',

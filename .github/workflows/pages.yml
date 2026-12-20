@@ -31,11 +31,15 @@ jobs:
           node --check waitlist.js
           node --check sw.js
           node --check site-update.js
+          node --check privacy.js
+          node --check external-analytics.js
+          node --check external-analytics-test.js
           node tests/client-pages-static-test.mjs
           node tests/sw-cache-failure-test.mjs
           node tests/catalog-root-router-test.mjs
           node availability-loading-recovery-test.mjs
           node tests/availability-compact-v165-test.mjs
+          node tests/external-analytics-test.mjs
           node public-booking-flow-test.mjs
       - name: Verify compact availability migration and rollback
         run: |
