@@ -1,6 +1,8 @@
 const VISITOR_PRESENCE_OPT_OUT_KEY = 'minuta-visitor-presence-opt-out-v1';
 const visitorPresenceToggle = document.querySelector('#visitorPresenceToggle');
 const visitorPresenceState = document.querySelector('#visitorPresenceState');
+const externalAnalyticsToggle = document.querySelector('#externalAnalyticsToggle');
+const externalAnalyticsState = document.querySelector('#externalAnalyticsState');
 
 function visitorPresenceDisabled() {
   try { return localStorage.getItem(VISITOR_PRESENCE_OPT_OUT_KEY) === '1'; }
@@ -28,4 +30,27 @@ visitorPresenceToggle?.addEventListener('click', () => {
   renderVisitorPresenceChoice();
 });
 
+function externalAnalyticsBridge() {
+  return window.MinutaExternalAnalytics || null;
+}
+
+function renderExternalAnalyticsChoice() {
+  if (!externalAnalyticsToggle || !externalAnalyticsState) return;
+  const granted = Boolean(externalAnalyticsBridge()?.consentGranted?.());
+  externalAnalyticsToggle.textContent = granted ? 'Отозвать согласие' : 'Разрешить внешнюю аналитику';
+  externalAnalyticsToggle.setAttribute('aria-pressed', String(granted));
+  externalAnalyticsState.textContent = granted
+    ? 'Внешняя аналитика разрешена в этом браузере.'
+    : 'Внешняя аналитика отключена в этом браузере.';
+}
+
+externalAnalyticsToggle?.addEventListener('click', () => {
+  const bridge = externalAnalyticsBridge();
+  if (!bridge) return;
+  if (bridge.consentGranted()) bridge.withdrawConsent();
+  else bridge.grantConsent();
+  renderExternalAnalyticsChoice();
+});
+
 if (visitorPresenceToggle && visitorPresenceState) renderVisitorPresenceChoice();
+if (externalAnalyticsToggle && externalAnalyticsState) renderExternalAnalyticsChoice();

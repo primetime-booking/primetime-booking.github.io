@@ -117,12 +117,19 @@ function detectVisitorSource() {
   return result;
 }
 
+function trackExternalAnalyticsEvent(eventName) {
+  const bridge = window.MinutaExternalAnalytics;
+  if (!bridge || typeof bridge.track !== 'function' || !bridge.consentGranted() || !navigator.onLine) return;
+  bridge.track(eventName, { segment: detectVisitorSource().kind, flow: visitorSessionId() });
+}
+
 const funnelEventRequests = new Map();
 function trackBookingFunnelEvent(eventName, { serviceId = '', manageToken = '' } = {}) {
-  if (!requestedOrganizationSlug || !visitorPresenceAllowed() || !navigator.onLine) return Promise.resolve(false);
   const allowed = ['page_opened','service_selected','slots_viewed','details_started','booking_created'];
   if (!allowed.includes(eventName)) return Promise.resolve(false);
   const requestKey = `${eventName}:${serviceId}:${manageToken}`;
+  if (!funnelEventRequests.has(requestKey)) trackExternalAnalyticsEvent(eventName);
+  if (!requestedOrganizationSlug || !visitorPresenceAllowed() || !navigator.onLine) return Promise.resolve(false);
   if (funnelEventRequests.has(requestKey)) return funnelEventRequests.get(requestKey);
   const source = detectVisitorSource();
   const request = db.rpc('track_public_booking_funnel_event', {
