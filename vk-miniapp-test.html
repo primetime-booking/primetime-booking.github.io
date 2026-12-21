@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183427">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Запись внутри VK — изолированный стенд</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=811">
+  <link rel="stylesheet" href="legal-ux.css?v=811">
+  <style>
+    .stand-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
+    .stand-actions button { min-height:44px }
+    .stand-field { display:flex; flex-direction:column; gap:6px; margin-top:12px; font-weight:600; font-size:.86rem }
+    .stand-field select, .stand-field input { min-height:44px; padding:8px 10px; border:1px solid rgba(32,42,38,.25); border-radius:10px; background:#fff; color:inherit; font:inherit; font-weight:400 }
+    .stand-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0 12px }
+    .stand-check { display:flex; gap:8px; align-items:center; margin-top:12px; font-weight:600; font-size:.86rem }
+    .stand-check input { width:20px; height:20px; accent-color:var(--legal-accent) }
+    #formError { margin-top:10px; padding:10px 12px; border:1px solid #e3b9a8; border-radius:10px; background:#fff6f1; color:#7d2f12; font-size:.82rem; font-weight:600 }
+    #vkInitState { font-weight:600 }
+    #vkLinkState code { word-break:break-all; font-size:.78rem }
+    #success h3 { margin:0; font-size:1rem }
+    #success p { margin:6px 0 0; color:var(--legal-muted); font-size:.86rem }
+    #success a { display:inline-block; margin-top:8px; margin-right:10px; font-size:.82rem; font-weight:700; color:var(--legal-accent-strong) }
+    .stand-panel { margin:28px 0; padding:20px; border:1px solid #cee3d5; border-radius:16px; background:var(--legal-soft) }
+    .stand-panel h2 { margin:0; font-size:1.08rem; letter-spacing:-.02em }
+    .stand-panel h3 { margin:14px 0 0; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:var(--legal-accent-strong) }
+    .stand-panel p { margin:7px 0 0; color:var(--legal-muted); font-size:.9rem; line-height:1.68 }
+    #vkJournalSummary { margin-top:12px; font-weight:700; color:var(--legal-accent-strong) }
+    #vkJournalResult { font-weight:600 }
+    .stand-steps > div { min-width:0 }
+    .stand-steps li { overflow-wrap:anywhere }
+    .stand-log { margin:8px 0 0; padding-left:22px; font-size:.82rem; line-height:1.5 }
+    .stand-log:empty { display:none }
+    @media (max-width:430px) { .stand-grid { grid-template-columns:1fr } }
+  </style>
+</head>
+<body class="privacy-body">
+  <a class="legal-skip" href="#vkContent">Перейти к стенду</a>
+  <header class="legal-header">
+    <a class="legal-brand" href="privacy.html" aria-label="PrimeTime — политика конфиденциальности"><span>PT</span><strong>PrimeTime</strong></a>
+    <nav aria-label="Навигация"><a href="privacy.html">Политика</a><a class="legal-product-link" href="index.html">К записи</a></nav>
+  </header>
+  <main class="legal-layout" id="vkContent">
+    <article class="legal-card" id="vkStand">
+      <header class="legal-heading">
+        <p>Изолированный стенд</p>
+        <h1>Запись внутри VK: запуск, выбор и журнал</h1>
+        <p>Страница проверяет модуль <code>vk-miniapp.js</code> и настоящую функцию <code>submitBooking</code> из <code>app.js</code>: её фрагмент поставляется файлом <code>vk-miniapp-app-extract.js</code> (без eval и внешних источников) и сверяется с <code>app.js</code> тестом. Мост VK и серверный журнал имитируются в памяти вкладки и <code>sessionStorage</code>: сеть не используется, во ВКонтакте ничего не отправляется.</p>
+      </header>
+
+      <section class="legal-choice" aria-labelledby="vkLaunchTitle">
+        <div>
+          <h2 id="vkLaunchTitle">Запуск из VK</h2>
+          <p>Стенд распознаёт параметры запуска мини-приложения (<code>vk_app_id</code>, <code>vk_language</code>, <code>vk_platform</code>, <code>sign</code>) и не сохраняет их. Идентификатор пользователя и подпись в ссылку записи не переносятся: в ней остаются только организация и метки <code>utm_source=vk</code>, <code>utm_medium=social</code>, <code>utm_campaign=mini_app</code>.</p>
+          <label class="stand-field" for="vkBridgeMode">Ответ моста VK Bridge
+            <select id="vkBridgeMode">
+              <option value="accept">принимает: result: true</option>
+              <option value="decline">отклоняет: result: false</option>
+              <option value="reject">ошибка моста</option>
+              <option value="missing">мост недоступен</option>
+            </select>
+          </label>
+        </div>
+        <div>
+          <p id="vkLaunchState" role="status" aria-live="polite">Параметры запуска VK не обнаружены.</p>
+          <div class="stand-actions">
+            <button id="vkLaunchSim" class="privacy-choice" type="button">Имитировать запуск из VK</button>
+            <button id="vkInit" class="privacy-choice" type="button">Инициализировать VKWebAppInit</button>
+          </div>
+          <p id="vkInitState" role="status" aria-live="polite"></p>
+          <p id="vkLinkState" role="status" aria-live="polite" hidden>Ссылка на запись без параметров VK: <code id="vkLink"></code></p>
+        </div>
+      </section>
+
+      <section class="legal-choice" aria-labelledby="vkBookingTitle">
+        <div>
+          <h2 id="vkBookingTitle">Выбор и запись</h2>
+          <p>Услуги, даты и время синтетические; расчёт свободного времени на стенде не выполняется. Нажатие «Подтвердить запись» передаёт управление настоящей <code>submitBooking</code> из <code>app.js</code>, а вызовы <code>book_minuta_appointment</code>, <code>get_booking_management</code> и событие воронки принимает имитация журнала.</p>
+          <div class="stand-grid">
+            <label class="stand-field" for="vkService">Услуга
+              <select id="vkService">
+                <option value="11111111-1111-4111-8111-111111111111">Стрижка — 60 мин</option>
+                <option value="22222222-2222-4222-8222-222222222222">Окрашивание — 120 мин</option>
+                <option value="33333333-3333-4333-8333-333333333333">Уход — 45 мин</option>
+              </select>
+            </label>
+            <label class="stand-field" for="vkDate">Дата
+              <select id="vkDate">
+                <option value="2030-01-15">15 января, вт</option>
+                <option value="2030-01-16">16 января, ср</option>
+              </select>
+            </label>
+            <label class="stand-field" for="vkTime">Время
+              <select id="vkTime">
+                <option value="10:00">10:00</option>
+                <option value="12:30">12:30</option>
+                <option value="15:00">15:00</option>
+              </select>
+            </label>
+            <label class="stand-field" for="vkReplyMode">Ответ сервера
+              <select id="vkReplyMode">
+                <option value="normal">обычный</option>
+                <option value="lost">потерять ответ (обрыв)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div>
+          <form id="bookingFlow" novalidate>
+            <label class="stand-field" for="clientName">Имя<input id="clientName" type="text" value="Синтетический клиент" autocomplete="off" maxlength="80"></label>
+            <label class="stand-field" for="clientPhone">Телефон<input id="clientPhone" type="tel" value="+7 000 000-00-00" autocomplete="off" maxlength="20"></label>
+            <input id="bookingBenefitCode" type="hidden" value="">
+            <label class="stand-check"><input id="dataConsent" type="checkbox"> Согласие на обработку данных (отметить вручную)</label>
+            <p id="formError" role="status" aria-live="polite" hidden></p>
+            <div class="stand-actions">
+              <button id="submitBooking" class="privacy-choice" type="submit">Подтвердить запись</button>
+            </div>
+          </form>
+          <div id="success" hidden>
+            <h3 id="successTitle"></h3>
+            <p id="successDetails"></p>
+            <a id="manageBooking" hidden href="#">Управление записью (имитация ссылки)</a>
+            <a id="telegramConnect" hidden href="#">Telegram (имитация кнопки)</a>
+          </div>
+          <div class="stand-actions">
+            <button id="vkReload" class="privacy-choice" type="button">Перезагрузить экран</button>
+            <button id="vkReset" class="privacy-choice" type="button">Сбросить стенд</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="stand-panel" aria-labelledby="vkJournalTitle">
+        <h2 id="vkJournalTitle">Журнал имитации сервера</h2>
+        <p>Сюда попадают только вызовы RPC и события воронки этой вкладки. Журнал хранится в <code>sessionStorage</code> и переживает перезагрузку стенда: так видно, что повтор после обрыва возвращает ту же запись и не создаёт дубль.</p>
+        <p id="vkJournalSummary" role="status" aria-live="polite">Записей в журнале: 0. Вызовов book_minuta_appointment: 0.</p>
+        <p id="vkJournalResult" role="status" aria-live="polite"></p>
+        <h3>Записи</h3>
+        <ol id="vkJournalRows" class="stand-log"></ol>
+        <h3>Вызовы RPC</h3>
+        <ol id="vkRpcLog" class="stand-log"></ol>
+        <h3>События воронки</h3>
+        <ol id="vkEventLog" class="stand-log"></ol>
+      </section>
+
+      <section class="legal-choice stand-steps" aria-labelledby="vkStepsTitle">
+        <div>
+          <h2 id="vkStepsTitle">Порядок проверки</h2>
+          <ol>
+            <li>Нажмите «Имитировать запуск из VK» — в блоке запуска появятся приложение 0, язык ru, платформа desktop_web и пометка про подпись (имитация).</li>
+            <li>Выберите ответ моста «отклоняет» и нажмите «Инициализировать VKWebAppInit» — ссылка не появится. Переключите на «принимает» и инициализируйте снова: появится ссылка <code>index.html?org=trial&amp;utm_source=vk&amp;utm_medium=social&amp;utm_campaign=mini_app</code> без vk_app_id, vk_user_id и sign.</li>
+            <li>Отметьте согласие на обработку данных, выберите ответ сервера «потерять ответ (обрыв)» и нажмите «Подтвердить запись»: в журнале появится одна запись, а экран попросит проверить результат. Имя и телефон между попытками не меняйте.</li>
+            <li>Нажмите «Перезагрузить экран», снова отметьте согласие и нажмите «Проверить результат»: второй вызов уйдёт с тем же requestId, в журнале по-прежнему одна запись, показан экран успеха, а событие booking_created ушло с источником social и метками vk / social / mini_app.</li>
+            <li>«Сбросить стенд» очищает журнал, события, попытку записи и возвращает экран к началу.</li>
+          </ol>
+        </div>
+      </section>
+    </article>
+  </main>
+  <script src="vk-miniapp.js?v=812" defer></script>
+  <script src="vk-miniapp-app-extract.js?v=812" defer></script>
+  <script src="vk-miniapp-test.js?v=812" defer></script>
+</body>
+</html>
