@@ -35,6 +35,7 @@ jobs:
           node --check external-analytics.js
           node --check external-analytics-test.js
           node --check vk-miniapp.js
+          node --check vendor/vk-bridge-3.1.0.min.js
           node --check vk-miniapp-app-extract.js
           node --check vk-miniapp-test.js
           node tests/client-pages-static-test.mjs

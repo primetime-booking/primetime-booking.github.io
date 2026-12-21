@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './client-themes.css?v=811',
   './code-scanner.css?v=811',
   './vendor/supabase-2.112.4.min.js',
+  './vendor/vk-bridge-3.1.0.min.js',
   './config.js?v=811',
   './theme-catalog.js?v=811',
   './site-update.js?v=7',
@@ -23,6 +24,7 @@ const CORE_ASSETS = [
   './booking-widgets.js?v=811',
   './telegram-auth.js?v=811',
   './code-scanner.js?v=811',
+  './vk-miniapp.js?v=813',
   './external-analytics.js?v=812',
   './app.js?v=4'
 ];

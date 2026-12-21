@@ -8,6 +8,7 @@
   const LANGUAGE = /^[a-z]{2,3}$/i;
   const PLATFORM = /^[a-z0-9_]{1,24}$/;
   const UTM = Object.freeze({ utm_source: 'vk', utm_medium: 'social', utm_campaign: 'mini_app' });
+  const UTM_KEYS = Object.keys(UTM);
 
   function clean(value, pattern, limit) {
     const text = String(value || '').trim();
@@ -34,6 +35,14 @@
     return new URL(bookingPath(org), base);
   }
 
+  // Bare links opened from VK get the VK marks; explicit UTM marks of the link stay untouched.
+  function attributedHref(href) {
+    const url = new URL(String(href || ''));
+    if (UTM_KEYS.some(key => url.searchParams.has(key))) return url.href;
+    for (const key of UTM_KEYS) url.searchParams.set(key, UTM[key]);
+    return url.href;
+  }
+
   async function initVkApp({ bridge = null, timeoutMs = 5000 } = {}) {
     const target = bridge || global.vkBridge || null;
     if (!target || typeof target.send !== 'function') return Object.freeze({ ok: false, reason: 'bridge_unavailable' });
@@ -53,5 +62,33 @@
     }
   }
 
-  global.MinutaVkMiniApp = Object.freeze({ detectLaunch, bookingPath, bookingUrl, initVkApp });
+  // Attribution is applied before the first await so app.js (a later deferred script) reads the marks.
+  async function startFromVk({
+    search = typeof location !== 'undefined' ? location.search : '',
+    href = typeof location !== 'undefined' ? location.href : '',
+    replace = null,
+    bridge = null,
+    timeoutMs = 5000
+  } = {}) {
+    const launch = detectLaunch(search);
+    if (!launch.inVk) return Object.freeze({ inVk: false, attributed: false, init: null });
+    let attributed = false;
+    const apply = replace || (typeof history !== 'undefined' && typeof history.replaceState === 'function'
+      ? next => history.replaceState(history.state, '', next)
+      : null);
+    if (apply && href) {
+      try {
+        const next = attributedHref(href);
+        if (next !== href) { apply(next); attributed = true; }
+      } catch { attributed = false; }
+    }
+    const init = await initVkApp({ bridge, timeoutMs });
+    return Object.freeze({ inVk: true, attributed, init });
+  }
+
+  global.MinutaVkMiniApp = Object.freeze({ attributedHref, bookingPath, bookingUrl, detectLaunch, initVkApp, startFromVk });
+
+  if (typeof document !== 'undefined' && typeof location !== 'undefined' && typeof history !== 'undefined') {
+    void startFromVk();
+  }
 })();
