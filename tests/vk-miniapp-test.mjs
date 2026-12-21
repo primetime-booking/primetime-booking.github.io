@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +81,7 @@ assert.match(extractSource, /with \(scope\) \{/, 'Фрагмент app.js под
 assert.match(extractSource, /async function submitBooking\(event\) \{/, 'Фрагмент должен содержать настоящую submitBooking');
 
 assert.match(standHtml, /Content-Security-Policy" content="default-src 'self'/, 'Стенд должен быть изолирован CSP');
-assert.match(standHtml, /<script src="vk-miniapp\.js\?v=812" defer><\/script>\s*<script src="vk-miniapp-app-extract\.js\?v=812" defer><\/script>\s*<script src="vk-miniapp-test\.js\?v=812" defer><\/script>/, 'Стенд не подключает модуль, фрагмент app.js и имитацию в нужном порядке');
+assert.match(standHtml, /<script src="vk-miniapp\.js\?v=813" defer><\/script>\s*<script src="vk-miniapp-app-extract\.js\?v=812" defer><\/script>\s*<script src="vk-miniapp-test\.js\?v=812" defer><\/script>/, 'Стенд не подключает модуль, фрагмент app.js и имитацию в нужном порядке');
 for (const id of ['vkStand', 'vkLaunchState', 'vkLaunchSim', 'vkBridgeMode', 'vkInit', 'vkInitState', 'vkLinkState', 'vkLink',
   'vkService', 'vkDate', 'vkTime', 'vkReplyMode', 'bookingFlow', 'clientName', 'clientPhone', 'bookingBenefitCode',
   'dataConsent', 'formError', 'submitBooking', 'success', 'successTitle', 'successDetails', 'manageBooking',
@@ -94,9 +95,27 @@ for (const match of standHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
 }
 
 assert.match(workflow, /node --check vk-miniapp\.js/, 'CI не проверяет синтаксис vk-miniapp.js');
+assert.match(workflow, /node --check vendor\/vk-bridge-3\.1\.0\.min\.js/, 'CI не проверяет синтаксис вендорного VK Bridge');
 assert.match(workflow, /node --check vk-miniapp-app-extract\.js/, 'CI не проверяет синтаксис vk-miniapp-app-extract.js');
 assert.match(workflow, /node --check vk-miniapp-test\.js/, 'CI не проверяет синтаксис vk-miniapp-test.js');
 assert.match(workflow, /node tests\/vk-miniapp-test\.mjs/, 'CI не запускает vk-miniapp-test.mjs');
+
+// --- Real page wiring: vendored VK Bridge, attribution and init before app.js ---------
+
+const indexHtml = read('index.html');
+const worker = read('sw.js');
+const vendorName = 'vendor/vk-bridge-3.1.0.min.js';
+const vendorSource = read(vendorName);
+const vendorIntegrity = 'sha384-' + createHash('sha384').update(readFileSync(join(root, vendorName))).digest('base64');
+
+assert.match(vendorSource, /window\.vkBridge=window\.vkConnect=S/, 'VK Bridge 3.1.0 должен публиковать глобальный vkBridge');
+assert.match(vendorSource, /\}\("3\.1\.0"\)/, 'Вендорный файл должен быть VK Bridge 3.1.0');
+assert.doesNotMatch(vendorSource, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/, 'VK Bridge не должен сам обращаться к сети');
+assert.match(read('vendor/vk-bridge-3.1.0.LICENSE'), /MIT License/, 'Рядом с VK Bridge должна лежать лицензия');
+assert.match(indexHtml, /script-src 'self' https:\/\/telegram\.org;/, 'CSP страницы записи не расширяется внешними скриптами');
+const indexScripts = `<script src="vendor/vk-bridge-3.1.0.min.js" integrity="${vendorIntegrity}" defer></script><script src="vk-miniapp.js?v=813" defer></script><script src="external-analytics.js?v=812" defer></script><script src="app.js?v=4" defer></script>`;
+assert.ok(indexHtml.includes(indexScripts), 'index.html должен подключать VK Bridge с верным SRI и vk-miniapp.js перед external-analytics и app.js');
+assert.match(worker, /'\.\/vendor\/vk-bridge-3\.1\.0\.min\.js',[\s\S]*?'\.\/vk-miniapp\.js\?v=813',[\s\S]*?'\.\/external-analytics\.js\?v=812'/, 'sw.js не кэширует VK Bridge и vk-miniapp.js');
 
 // --- VK module in isolated context -----------------------------------------
 
@@ -109,7 +128,7 @@ function runVk(extra = {}) {
 
 {
   const { vk } = runVk();
-  assert.deepEqual(Object.keys(vk).sort(), ['bookingPath', 'bookingUrl', 'detectLaunch', 'initVkApp']);
+  assert.deepEqual(Object.keys(vk).sort(), ['attributedHref', 'bookingPath', 'bookingUrl', 'detectLaunch', 'initVkApp', 'startFromVk']);
   assert.ok(Object.isFrozen(vk));
 
   const empty = vk.detectLaunch('');
@@ -171,6 +190,91 @@ function runVk(extra = {}) {
   assert.ok(Date.now() - started < 1000);
   assert.ok(seen.every(action => action === 'VKWebAppInit'), 'Каждый вызов моста — только VKWebAppInit');
   assert.equal(seen.length, 7);
+}
+
+// --- Attribution on VK launch and bootstrap ordering ---------------------------------
+
+{
+  const { vk } = runVk();
+  assert.equal(vk.attributedHref('https://primetime-booking.github.io/?org=trial'),
+    'https://primetime-booking.github.io/?org=trial&utm_source=vk&utm_medium=social&utm_campaign=mini_app');
+  assert.equal(vk.attributedHref(`https://primetime-booking.github.io/?org=trial&vk_app_id=123&sign=${VK_SIGN}#top`),
+    `https://primetime-booking.github.io/?org=trial&vk_app_id=123&sign=${VK_SIGN}&utm_source=vk&utm_medium=social&utm_campaign=mini_app#top`);
+  const marked = 'https://primetime-booking.github.io/?org=trial&utm_source=qrcode&utm_medium=offline&utm_campaign=poster';
+  assert.equal(vk.attributedHref(marked), marked, 'Явные метки ссылки не перезаписываются');
+  const freeSlots = 'https://primetime-booking.github.io/?org=trial&service=11111111-1111-4111-8111-111111111111&utm_campaign=free_slots';
+  assert.equal(vk.attributedHref(freeSlots), freeSlots, 'Ссылка со своими метками не получает чужих');
+  assert.throws(() => vk.attributedHref('not a url'));
+}
+
+{
+  const { vk } = runVk();
+  const seen = [];
+  const bridge = { send(action) { seen.push(action); return Promise.resolve({ result: true }); } };
+  const idle = await vk.startFromVk({
+    search: '?org=trial',
+    href: 'https://primetime-booking.github.io/?org=trial',
+    replace: next => seen.push('replace:' + next),
+    bridge
+  });
+  assert.deepEqual({ ...idle }, { inVk: false, attributed: false, init: null });
+  assert.deepEqual(seen, [], 'Вне запуска из VK ничего не меняется и мост не вызывается');
+  assert.equal(Object.isFrozen(idle), true);
+
+  let current = `https://primetime-booking.github.io/?org=trial&vk_app_id=123&sign=${VK_SIGN}&theme=dark#fragment`;
+  const ordering = [];
+  const launched = await vk.startFromVk({
+    search: `?org=trial&vk_app_id=123&sign=${VK_SIGN}&theme=dark`,
+    href: current,
+    replace: next => { ordering.push('replace'); current = next; },
+    bridge: { send(action) { ordering.push('send:' + action); return Promise.resolve({ result: true }); } }
+  });
+  assert.equal(launched.inVk, true);
+  assert.equal(launched.attributed, true);
+  assert.deepEqual({ ...launched.init }, { ok: true });
+  assert.deepEqual(ordering, ['replace', 'send:VKWebAppInit'], 'Метки применяются синхронно до вызова моста');
+  assert.ok(current.endsWith(`&vk_app_id=123&sign=${VK_SIGN}&theme=dark&utm_source=vk&utm_medium=social&utm_campaign=mini_app#fragment`));
+  assert.ok(Object.isFrozen(launched));
+
+  let replaced = 0;
+  const markedHref = `https://primetime-booking.github.io/?org=trial&vk_app_id=123&sign=${VK_SIGN}&utm_source=vk&utm_medium=social&utm_campaign=mini_app`;
+  const repeated = await vk.startFromVk({
+    search: `?org=trial&vk_app_id=123&sign=${VK_SIGN}&utm_source=vk&utm_medium=social&utm_campaign=mini_app`,
+    href: markedHref,
+    replace: () => { replaced += 1; },
+    bridge: { send: () => Promise.resolve({ result: true }) }
+  });
+  assert.deepEqual({ ...repeated, init: { ...repeated.init } }, { inVk: true, attributed: false, init: { ok: true } });
+  assert.equal(replaced, 0, 'Повторный replaceState не нужен');
+
+  const noBridge = await vk.startFromVk({
+    search: `?vk_app_id=123&sign=${VK_SIGN}`,
+    href: 'https://primetime-booking.github.io/?org=trial',
+    replace: () => {}
+  });
+  assert.equal(noBridge.inVk, true);
+  assert.equal(noBridge.attributed, true);
+  assert.deepEqual({ ...noBridge.init }, { ok: false, reason: 'bridge_unavailable' });
+}
+
+{
+  const calls = [];
+  const pageContext = {
+    URL, URLSearchParams, setTimeout, clearTimeout, Promise,
+    document: {},
+    location: {
+      search: `?org=trial&vk_app_id=123&sign=${VK_SIGN}`,
+      href: `https://primetime-booking.github.io/?org=trial&vk_app_id=123&sign=${VK_SIGN}`
+    },
+    history: { state: null, replaceState: (state, title, next) => calls.push('replace:' + next) },
+    vkBridge: { send: action => { calls.push('send:' + action); return Promise.resolve({ result: true }); } }
+  };
+  pageContext.window = pageContext;
+  runInNewContext(vkSource, pageContext);
+  assert.equal(calls.length, 1, 'На странице метки применяются сразу при загрузке модуля');
+  assert.ok(calls[0].startsWith('replace:') && calls[0].endsWith('&utm_source=vk&utm_medium=social&utm_campaign=mini_app'), 'Метки VK добавлены до app.js');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls.slice(1), ['send:VKWebAppInit'], 'После меток вызывается VKWebAppInit через глобальный мост');
 }
 
 // --- Real submitBooking with simulated VK bridge and RPC journal ------------
