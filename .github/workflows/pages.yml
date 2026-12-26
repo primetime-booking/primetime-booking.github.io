@@ -3,6 +3,8 @@ name: PrimeTime client Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +34,8 @@ jobs:
           node --check sw.js
           node --check site-update.js
           node --check privacy.js
+          node --check yandex-metrika-client.js
+          node --check metrika-bridge.js
           node --check external-analytics.js
           node --check external-analytics-test.js
           node --check vk-miniapp.js
@@ -54,6 +58,7 @@ jobs:
           MINUTA_PGLITE_MODULE="$RUNNER_TEMP/v165-pglite/node_modules/@electric-sql/pglite/dist/index.js" node tests/availability-compact-v165-pglite-test.mjs
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
     environment:

@@ -34,23 +34,56 @@ function externalAnalyticsBridge() {
   return window.MinutaExternalAnalytics || null;
 }
 
+let externalAnalyticsError = '';
+
+function externalAnalyticsUiState() {
+  const bridge = externalAnalyticsBridge();
+  if (!bridge) return 'denied';
+  if (typeof bridge.consentState === 'function') return bridge.consentState();
+  return bridge.consentGranted() ? 'granted' : 'denied';
+}
+
 function renderExternalAnalyticsChoice() {
   if (!externalAnalyticsToggle || !externalAnalyticsState) return;
-  const granted = Boolean(externalAnalyticsBridge()?.consentGranted?.());
-  externalAnalyticsToggle.textContent = granted ? 'Отозвать согласие' : 'Разрешить внешнюю аналитику';
-  externalAnalyticsToggle.setAttribute('aria-pressed', String(granted));
-  externalAnalyticsState.textContent = granted
-    ? 'Внешняя аналитика разрешена в этом браузере.'
-    : 'Внешняя аналитика отключена в этом браузере.';
+  const state = externalAnalyticsUiState();
+  externalAnalyticsToggle.setAttribute('aria-pressed', String(state === 'granted'));
+  externalAnalyticsToggle.setAttribute('data-external-analytics-consent', state);
+  if (state === 'granted') externalAnalyticsToggle.textContent = 'Отозвать согласие на Яндекс.Метрику';
+  else if (state === 'uncertain') externalAnalyticsToggle.textContent = 'Повторить отзыв';
+  else if (state === 'cleanup_failed') externalAnalyticsToggle.textContent = 'Повторить очистку';
+  else externalAnalyticsToggle.textContent = 'Разрешить Яндекс.Метрику';
+
+  if (state === 'granted') {
+    externalAnalyticsState.textContent = 'Яндекс.Метрика разрешена только в этой вкладке до закрытия вкладки или браузера.';
+  } else if (state === 'uncertain') {
+    externalAnalyticsState.textContent = 'Не удалось полностью снять согласие. Запросы к Метрике заблокированы; нажмите «Повторить отзыв».';
+  } else if (state === 'cleanup_failed') {
+    externalAnalyticsState.textContent = 'Согласие снято, но локальные данные очистились не полностью. Запросы заблокированы; нажмите «Повторить очистку».';
+  } else {
+    externalAnalyticsState.textContent = 'Яндекс.Метрика отключена. Запросы к ней не отправляются.';
+  }
+
+  if (externalAnalyticsError) externalAnalyticsState.setAttribute('data-external-analytics-error', externalAnalyticsError);
+  else externalAnalyticsState.removeAttribute('data-external-analytics-error');
 }
 
 externalAnalyticsToggle?.addEventListener('click', () => {
   const bridge = externalAnalyticsBridge();
   if (!bridge) return;
-  if (bridge.consentGranted()) bridge.withdrawConsent();
-  else bridge.grantConsent();
+  externalAnalyticsError = '';
+  const previous = externalAnalyticsUiState();
+  const ok = previous !== 'denied' ? bridge.withdrawConsent() : bridge.grantConsent();
+  if (!ok) {
+    externalAnalyticsError = previous !== 'denied'
+      ? 'Отзыв выполнен не полностью. Отправка уже заблокирована, но настройки браузера нужно очистить повторным нажатием.'
+      : 'Браузер не позволил сохранить согласие. Изменения не применены — попробуйте ещё раз.';
+  }
   renderExternalAnalyticsChoice();
 });
 
 if (visitorPresenceToggle && visitorPresenceState) renderVisitorPresenceChoice();
-if (externalAnalyticsToggle && externalAnalyticsState) renderExternalAnalyticsChoice();
+if (externalAnalyticsToggle && externalAnalyticsState) {
+  renderExternalAnalyticsChoice();
+  const bridge = externalAnalyticsBridge();
+  if (bridge && typeof bridge.subscribe === 'function') bridge.subscribe(renderExternalAnalyticsChoice);
+}

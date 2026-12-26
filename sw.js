@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'primetime-client-';
-const CACHE = `${CACHE_PREFIX}v7`;
-const CACHE_READY = './.precache-ready-v7';
+const CACHE = `${CACHE_PREFIX}v8`;
+const CACHE_READY = './.precache-ready-v8';
 
 const CORE_ASSETS = [
   './',
@@ -25,7 +25,9 @@ const CORE_ASSETS = [
   './telegram-auth.js?v=811',
   './code-scanner.js?v=811',
   './vk-miniapp.js?v=813',
-  './external-analytics.js?v=812',
+  './yandex-metrika-client.js?v=1',
+  './external-analytics.js?v=814',
+  './metrika-bridge.js',
   './app.js?v=4'
 ];
 
@@ -44,9 +46,9 @@ const OPTIONAL_ASSETS = [
   './phone-auth.js?v=811',
   './social-auth.js?v=811',
   './privacy.html',
-  './privacy.js?v=812',
+  './privacy.js?v=814',
   './terms.html',
-  './legal-ux.css?v=811',
+  './legal-ux.css?v=815',
   './404.html',
   './og.png'
 ];
@@ -103,6 +105,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/metrika-bridge.html' || url.pathname === '/metrika-bridge.js') return;
   if (event.request.mode === 'navigate') {
     event.respondWith(networkFirstNavigation(event.request));
     return;
