@@ -5,6 +5,8 @@
   const BRIDGE_PATH = '/metrika-bridge.html';
   const CHANNEL = 'minuta-yandex-metrika-bridge-v1';
   const MAX_PENDING = 32;
+  const ACK_TIMEOUT_MS = 20000;
+  const ATTEMPT_ID = /^[A-Za-z0-9_-]{8,64}$/;
   const GOALS = ['page_opened', 'service_selected', 'slots_viewed', 'details_started', 'booking_created'];
   const SEGMENTS = ['qr', 'social', 'search', 'campaign', 'referral', 'direct'];
 
@@ -17,6 +19,7 @@
   let transferPortFn = null;
   let nextMountAfter = 0;
   const pendingQueue = [];
+  const inFlightByAttempt = new Map();
 
   function isAllowed() {
     try { return typeof gate === 'function' && gate() === true; } catch { return false; }
@@ -30,7 +33,31 @@
     } catch { /* Best-effort DOM cleanup. */ }
   }
 
+  function makeAttemptId() {
+    try {
+      if (global.crypto && typeof global.crypto.randomUUID === 'function') return global.crypto.randomUUID().replace(/-/g, '');
+    } catch { /* Fall through. */ }
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function settleAttempt(entry, delivered) {
+    if (!inFlightByAttempt.has(entry.attemptId)) return;
+    inFlightByAttempt.delete(entry.attemptId);
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    entry.timer = null;
+    if (delivered && isAllowed()) {
+      entry.resolve(true);
+      return;
+    }
+    entry.resolve(false);
+  }
+
+  function failAllInFlight() {
+    for (const entry of Array.from(inFlightByAttempt.values())) settleAttempt(entry, false);
+  }
+
   function unmount() {
+    failAllInFlight();
     frameGen += 1;
     frameReady = false;
     portSentToFrame = false;
@@ -56,22 +83,32 @@
   function postGoalToFrame(item) {
     if (!portRef || !frameReady || !isAllowed()) return false;
     try {
-      portRef.postMessage({ channel: CHANNEL, type: 'goal', goal: item.goal, segment: item.segment });
+      portRef.postMessage({ channel: CHANNEL, type: 'goal', goal: item.goal, segment: item.segment, attemptId: item.attemptId });
       return true;
     } catch { return false; }
   }
 
   function handleBridgePortMessage(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
-    if (Object.keys(data).sort().join(',') !== 'channel,type') return;
+    const keys = Object.keys(data).sort().join(',');
     if (data.channel !== CHANNEL) return;
+    if (keys === 'attemptId,channel,goal,segment,type' && (data.type === 'goal-sent' || data.type === 'goal-failed')) {
+      if (!GOALS.includes(data.goal) || !SEGMENTS.includes(data.segment) || typeof data.attemptId !== 'string' || !ATTEMPT_ID.test(data.attemptId)) return;
+      const entry = inFlightByAttempt.get(data.attemptId);
+      if (!entry || entry.goal !== data.goal || entry.segment !== data.segment) return;
+      settleAttempt(entry, data.type === 'goal-sent');
+      return;
+    }
+    if (keys !== 'channel,type') return;
     if (data.type === 'bridge-ready') {
       if (!isAllowed()) return;
       frameReady = true;
       const items = pendingQueue.splice(0);
       for (let index = 0; index < items.length; index += 1) {
-        if (!isAllowed()) break;
-        postGoalToFrame(items[index]);
+        if (!isAllowed() || !postGoalToFrame(items[index])) {
+          const entry = inFlightByAttempt.get(items[index].attemptId);
+          if (entry) settleAttempt(entry, false);
+        }
       }
       return;
     }
@@ -144,14 +181,25 @@
     else unmount();
   }
 
-  function sendGoal(goal, segment) {
+  async function sendGoal(goal, segment) {
     if (!isAllowed() || !GOALS.includes(goal) || !SEGMENTS.includes(segment)) return false;
-    if (portRef && frameReady) return postGoalToFrame({ goal, segment });
-    sync();
-    if (!iframeRef) return false;
-    const duplicate = pendingQueue.some(item => item.goal === goal && item.segment === segment);
-    if (!duplicate && pendingQueue.length < MAX_PENDING) pendingQueue.push({ goal, segment });
-    return true;
+    return await new Promise(resolve => {
+      const attemptId = makeAttemptId();
+      const entry = { attemptId, goal, segment, resolve, timer: null };
+      entry.timer = setTimeout(() => settleAttempt(entry, false), ACK_TIMEOUT_MS);
+      inFlightByAttempt.set(attemptId, entry);
+      const item = { goal, segment, attemptId };
+      if (portRef && frameReady) {
+        if (!postGoalToFrame(item)) settleAttempt(entry, false);
+        return;
+      }
+      sync();
+      if (!iframeRef || pendingQueue.length >= MAX_PENDING) {
+        settleAttempt(entry, false);
+        return;
+      }
+      pendingQueue.push(item);
+    });
   }
 
   function setGate(fn) {

@@ -17,6 +17,7 @@
     'booking_created',
   ];
   const SEGMENTS = ['qr', 'social', 'search', 'campaign', 'referral', 'direct'];
+  const ATTEMPT_ID = /^[A-Za-z0-9_-]{8,64}$/;
   const SAFE_INIT = {
     defer: true,
     clickmap: false,
@@ -67,12 +68,42 @@
     }
   }
 
-  function callGoal(goal, segment) {
+  function callGoal(goal, segment, attemptId) {
     try {
-      if (typeof window.ym !== 'function') return false;
-      window.ym(COUNTER_ID, 'reachGoal', goal, { segment: segment });
+      if (typeof window.ym !== 'function') {
+        if (attemptId)
+          send({
+            type: 'goal-failed',
+            goal: goal,
+            segment: segment,
+            attemptId: attemptId,
+          });
+        return false;
+      }
+      if (attemptId) {
+        let notified = false;
+        window.ym(COUNTER_ID, 'reachGoal', goal, { segment: segment }, function () {
+          if (notified) return;
+          notified = true;
+          send({
+            type: 'goal-sent',
+            goal: goal,
+            segment: segment,
+            attemptId: attemptId,
+          });
+        });
+      } else {
+        window.ym(COUNTER_ID, 'reachGoal', goal, { segment: segment });
+      }
       return true;
     } catch {
+      if (attemptId)
+        send({
+          type: 'goal-failed',
+          goal: goal,
+          segment: segment,
+          attemptId: attemptId,
+        });
       return false;
     }
   }
@@ -124,7 +155,7 @@
       queued = [];
       for (let i = 0; i < items.length; i += 1) {
         if (failed) break;
-        callGoal(items[i].goal, items[i].segment);
+        callGoal(items[i].goal, items[i].segment, items[i].attemptId);
       }
       send({ type: 'bridge-ready' });
     } catch {
@@ -168,20 +199,32 @@
       const data = event.data;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       if (data.channel !== CHANNEL || data.type !== 'goal') return;
-      if (Object.keys(data).sort().join(',') !== 'channel,goal,segment,type')
+      const keys = Object.keys(data).sort().join(',');
+      const hasAttempt = keys === 'attemptId,channel,goal,segment,type';
+      if (!hasAttempt && keys !== 'channel,goal,segment,type') return;
+      if (
+        hasAttempt &&
+        (typeof data.attemptId !== 'string' || !ATTEMPT_ID.test(data.attemptId))
+      )
         return;
       if (
         GOALS.indexOf(data.goal) === -1 ||
         SEGMENTS.indexOf(data.segment) === -1
       )
         return;
+      const attemptId = hasAttempt ? data.attemptId : undefined;
       if (initDone) {
-        callGoal(data.goal, data.segment);
+        callGoal(data.goal, data.segment, attemptId);
       } else if (started && !failed && queued.length < 32) {
-        const duplicate = queued.some(function (item) {
-          return item.goal === data.goal && item.segment === data.segment;
-        });
-        if (!duplicate) queued.push({ goal: data.goal, segment: data.segment });
+        const duplicate = attemptId
+          ? queued.some(function (item) {
+              return item.attemptId === attemptId;
+            })
+          : queued.some(function (item) {
+              return item.goal === data.goal && item.segment === data.segment;
+            });
+        if (!duplicate)
+          queued.push({ goal: data.goal, segment: data.segment, attemptId: attemptId });
       }
     } catch {}
   }

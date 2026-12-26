@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'primetime-client-';
-const CACHE = `${CACHE_PREFIX}v8`;
-const CACHE_READY = './.precache-ready-v8';
+const CACHE = `${CACHE_PREFIX}v9`;
+const CACHE_READY = './.precache-ready-v9';
 
 const CORE_ASSETS = [
   './',
@@ -25,8 +25,8 @@ const CORE_ASSETS = [
   './telegram-auth.js?v=811',
   './code-scanner.js?v=811',
   './vk-miniapp.js?v=813',
-  './yandex-metrika-client.js?v=1',
-  './external-analytics.js?v=814',
+  './yandex-metrika-client.js?v=2',
+  './external-analytics.js?v=815',
   './metrika-bridge.js',
   './app.js?v=4'
 ];

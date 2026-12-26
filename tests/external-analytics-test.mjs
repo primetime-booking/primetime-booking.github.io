@@ -39,18 +39,18 @@ const flush = async (ms = 0) => {
 
 // --- 1. Static contract ---
 assert.match(index, /frame-src 'self' https:\/\/oauth\.telegram\.org;/, 'index.html CSP must allow same-origin sandbox iframe');
-assert.match(index, /<script src="external-analytics\.js\?v=814" defer><\/script><script src="app\.js\?v=4" defer><\/script>/, 'index.html loads external-analytics?v=814 before app.js?v=4');
-assert.match(index, /<script src="yandex-metrika-client\.js\?v=1" defer><\/script><script src="external-analytics\.js\?v=814" defer><\/script>/, 'transport loads before consent module');
-assert.match(privacyHtml, /<script src="yandex-metrika-client\.js\?v=1" defer><\/script><script src="external-analytics\.js\?v=814" defer><\/script><script src="privacy\.js\?v=814" defer><\/script>/, 'privacy.html loads transport, consent module and privacy.js');
+assert.match(index, /<script src="external-analytics\.js\?v=815" defer><\/script><script src="app\.js\?v=4" defer><\/script>/, 'index.html loads external-analytics?v=814 before app.js?v=4');
+assert.match(index, /<script src="yandex-metrika-client\.js\?v=2" defer><\/script><script src="external-analytics\.js\?v=815" defer><\/script>/, 'transport loads before consent module');
+assert.match(privacyHtml, /<script src="yandex-metrika-client\.js\?v=2" defer><\/script><script src="external-analytics\.js\?v=815" defer><\/script><script src="privacy\.js\?v=814" defer><\/script>/, 'privacy.html loads transport, consent module and privacy.js');
 assert.doesNotMatch(privacyHtml, /(?<![а-яё])мост(?![а-яё])/iu, 'user-facing privacy text must not use technical term "мост"');
 assert.match(privacyHtml, /Яндекс\.Метрика/u);
 assert.match(privacyHtml, /IP-адрес/u);
 assert.match(privacyHtml, /в этой вкладке/u);
 assert.match(privacyHtml, /Повтор/u);
 assert.doesNotMatch(privacyJs, /мост/iu);
-assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v8`/);
-assert.match(worker, /CACHE_READY = '\.\/\.precache-ready-v8'/);
-assert.match(worker, /'\.\/yandex-metrika-client\.js\?v=1',[\s\S]*?'\.\/external-analytics\.js\?v=814'/);
+assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v9`/);
+assert.match(worker, /CACHE_READY = '\.\/\.precache-ready-v9'/);
+assert.match(worker, /'\.\/yandex-metrika-client\.js\?v=2',[\s\S]*?'\.\/external-analytics\.js\?v=815'/);
 assert.match(worker, /'\.\/privacy\.js\?v=814'/);
 assert.match(worker, /url\.pathname === '\/metrika-bridge\.html' \|\| url\.pathname === '\/metrika-bridge\.js'/);
 assert.ok(!worker.includes("'./metrika-bridge.html'"), 'bridge HTML must not be precached');
@@ -78,7 +78,7 @@ assert.match(iframeBridgeSource, /defer: true/u);
 assert.match(iframeBridgeSource, /event\.origin !== expectedOrigin/u);
 assert.match(iframeBridgeSource, /https:\/\/mc\.yandex\.com\/metrika\/tag\.js/u);
 
-assert.match(standHtml, /<script src="external-analytics\.js\?v=814" defer><\/script><script src="external-analytics-test\.js\?v=814" defer><\/script>/);
+assert.match(standHtml, /<script src="external-analytics\.js\?v=815" defer><\/script><script src="external-analytics-test\.js\?v=814" defer><\/script>/);
 for (const match of standHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
   const target = match[1];
   if (/^(?:https?:|#|data:)/.test(target)) continue;
@@ -495,26 +495,47 @@ function makeSharedEnv() {
 
   // Send a goal while tag is still loading: stays in parent queue (not posted to port yet).
   const pendingTrack = bridge.track('page_opened', { flow: 'integration-flow', segment: 'social' });
-  await pendingTrack;
+  await flush();
   const port1 = b.channels[0].port1;
   const port2 = b.channels[0].port2;
   assert.equal(port1.posts.length, 0, 'goal queued in parent until bridge-ready');
   assert.equal(transport.status().pending, 1);
+  assert.equal((b.localStore.map.get(SENT_KEY) || '').includes('page_opened|integration-flow'), false, 'SENT_KEY not written before ack');
 
   // Bridge signals bridge-ready on the port -> parent flushes queued goal over port with exact schema.
   port2.postMessage({ channel: CHANNEL, type: 'bridge-ready' });
   await flush();
   assert.equal(port1.posts.length, 1);
-  assert.deepEqual(port1.posts[0], { channel: CHANNEL, type: 'goal', goal: 'page_opened', segment: 'social' });
+  assert.deepEqual(Object.keys(port1.posts[0]).sort(), ['attemptId', 'channel', 'goal', 'segment', 'type']);
+  assert.equal(port1.posts[0].channel, CHANNEL);
+  assert.equal(port1.posts[0].type, 'goal');
+  assert.equal(port1.posts[0].goal, 'page_opened');
+  assert.equal(port1.posts[0].segment, 'social');
+  assert.match(port1.posts[0].attemptId, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal((b.localStore.map.get(SENT_KEY) || '').includes('page_opened|integration-flow'), false, 'SENT_KEY still unwritten after post without ack');
+
+  port2.postMessage({ channel: CHANNEL, type: 'goal-sent', goal: 'page_opened', segment: 'social', attemptId: 'wrong-attempt-9999' });
+  port2.postMessage({ channel: CHANNEL, type: 'goal-sent', goal: 'page_opened', segment: 'social', attemptId: port1.posts[0].attemptId, extra: 1 });
+  await flush();
+  assert.equal((b.localStore.map.get(SENT_KEY) || '').includes('page_opened|integration-flow'), false);
+  port2.postMessage({ channel: CHANNEL, type: 'goal-sent', goal: 'page_opened', segment: 'social', attemptId: port1.posts[0].attemptId });
+  assert.equal(await pendingTrack, true);
+  assert.ok(JSON.parse(b.localStore.map.get(SENT_KEY)).includes('page_opened|integration-flow'));
 
   // Malformed port messages from bridge are ignored by parent.
   port2.postMessage({ channel: CHANNEL, type: 'bridge-unavailable', extra: true });
   assert.equal(transport.status().mounted, true, 'extra-key bridge-unavailable ignored');
 
-  // Withdraw unmounts iframe, closes port1, stops any further sends immediately.
-  assert.equal(bridge.withdrawConsent(), true);
+  // Uncertain delivery: bridge-unavailable resolves track(false) and never writes SENT_KEY.
+  const uncertainP = bridge.track('details_started', { flow: 'integration-unc-1', segment: 'direct' });
+  await flush();
+  assert.equal(port1.posts.length, 2);
+  assert.equal((b.localStore.map.get(SENT_KEY) || '').includes('details_started|integration-unc-1'), false);
+  port2.postMessage({ channel: CHANNEL, type: 'bridge-unavailable' });
+  assert.equal(await uncertainP, false, 'uncertain delivery resolves false');
+  assert.equal((b.localStore.map.get(SENT_KEY) || '').includes('details_started|integration-unc-1'), false, 'uncertain delivery never persisted');
   assert.equal(transport.status().mounted, false);
-  assert.equal(iframe.parentNode, null);
+  assert.equal(bridge.withdrawConsent(), true);
   assert.equal(port1.closed, true);
   const postsAfterWithdraw = port1.posts.length;
   assert.equal(await bridge.track('booking_created', { flow: 'integration-flow-2' }), false);
@@ -614,7 +635,8 @@ function makeSharedEnv() {
   sendPort({ channel: CHANNEL, type: 'goal', goal: 'unknown', segment: 'qr' });
 
   const ymCalls = [];
-  s.win.ym = (...args) => ymCalls.push(structuredClone(args));
+  const rawYmArgs = [];
+  s.win.ym = (...args) => { rawYmArgs.push(args); ymCalls.push(args.map(a => typeof a === 'function' ? a : structuredClone(a))); };
   s.appendedScripts[0].onload();
   const inits = ymCalls.filter(c => c[1] === 'init');
   assert.equal(inits.length, 1);
@@ -625,6 +647,31 @@ function makeSharedEnv() {
   assert.deepEqual(ymCalls.filter(c => c[1] === 'hit'), [[COUNTER, 'hit', 'https://primetime-booking.github.io/metrika-bridge.html']]);
   assert.ok(ymCalls.findIndex(c => c[1] === 'init') < ymCalls.findIndex(c => c[1] === 'hit') && ymCalls.findIndex(c => c[1] === 'hit') < ymCalls.findIndex(c => c[1] === 'reachGoal'));
   assert.deepEqual(ymCalls.filter(c => c[1] === 'reachGoal'), [[COUNTER, 'reachGoal', 'page_opened', { segment: 'qr' }]]);
+
+  const rawBefore = rawYmArgs.length;
+  for (const badAttempt of ['short', 'bad id with spaces 123', 'x'.repeat(65), 123456789]) {
+    sendPort({ channel: CHANNEL, type: 'goal', goal: 'slots_viewed', segment: 'qr', attemptId: badAttempt });
+  }
+  assert.equal(rawYmArgs.length, rawBefore, 'malformed attemptId rejected on Pages bridge too');
+
+  const sentBefore = s.port.posts.filter(p => p.type === 'goal-sent').length;
+  sendPort({ channel: CHANNEL, type: 'goal', goal: 'slots_viewed', segment: 'qr', attemptId: 'pages-attempt-0001' });
+  const reachCall = rawYmArgs[rawYmArgs.length - 1];
+  assert.equal(reachCall.length, 5);
+  assert.equal(typeof reachCall[4], 'function');
+  assert.equal(s.port.posts.filter(p => p.type === 'goal-sent').length, sentBefore);
+  reachCall[4]();
+  reachCall[4]();
+  const sentPosts = s.port.posts.filter(p => p.type === 'goal-sent');
+  assert.equal(sentPosts.length, sentBefore + 1);
+  assert.deepEqual(Object.keys(sentPosts[0]).sort(), ['attemptId', 'channel', 'goal', 'segment', 'type']);
+  assert.equal(sentPosts[0].attemptId, 'pages-attempt-0001');
+  assert.equal(sentPosts[0].goal, 'slots_viewed');
+  assert.equal(sentPosts[0].segment, 'qr');
+
+  s.win.ym = () => { throw new Error('tag failure'); };
+  sendPort({ channel: CHANNEL, type: 'goal', goal: 'slots_viewed', segment: 'qr', attemptId: 'pages-fail-00001' });
+  assert.ok(s.port.posts.some(p => p.type === 'goal-failed' && p.attemptId === 'pages-fail-00001'));
 
   // Official documented fallback mc.yandex.com on error of mc.yandex.ru; failure of both emits bridge-unavailable and closes port.
   const f = runBridgeScript({ href: 'https://primetime-booking.primetime-booking-ru.workers.dev/metrika-bridge.html?foo=bar' });

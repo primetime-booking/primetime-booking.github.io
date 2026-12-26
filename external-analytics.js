@@ -413,7 +413,7 @@
     return check.ok && check.sent.includes(key);
   }
 
-  function commitGoal(goal, segment, key) {
+  async function commitGoal(goal, segment, key) {
     if (!consentGranted()) return false;
     if (global.navigator && global.navigator.onLine === false) return false;
     const transport = global.MinutaYandexMetrikaTransport;
@@ -421,7 +421,13 @@
     const sentRead = readSentStrict();
     if (!sentRead.ok) return false;
     if (memorySent.has(key) || sentRead.sent.includes(key)) return false;
-    const next = sentRead.sent.concat([key]).slice(-MAX_SENT);
+    let delivered = false;
+    try { delivered = (await transport.sendGoal(goal, segment)) === true; } catch { delivered = false; }
+    if (!delivered || !consentGranted()) return false;
+    const afterRead = readSentStrict();
+    if (!afterRead.ok) return false;
+    if (afterRead.sent.includes(key)) return true;
+    const next = afterRead.sent.concat([key]).slice(-MAX_SENT);
     if (!writeSentStrict(next, key)) return false;
     memorySent.add(key);
     while (memorySent.size > MAX_SENT) {
@@ -429,7 +435,7 @@
       if (oldest === undefined) break;
       memorySent.delete(oldest);
     }
-    try { return transport.sendGoal(goal, segment) === true; } catch { return false; }
+    return true;
   }
 
   async function track(goal, options = {}) {
