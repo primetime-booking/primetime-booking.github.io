@@ -114,6 +114,10 @@
       }
       if (!initDone) {
         window.ym(COUNTER_ID, 'init', Object.assign({}, SAFE_INIT));
+        const cleanOrigin = bridgeOrigin();
+        if (cleanOrigin) {
+          window.ym(COUNTER_ID, 'hit', cleanOrigin + '/metrika-bridge.html');
+        }
       }
       initDone = true;
       const items = queued.slice();

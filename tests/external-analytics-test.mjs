@@ -622,6 +622,8 @@ function makeSharedEnv() {
   assert.equal(inits[0][2].disableYtm, true);
   assert.equal(inits[0][2].defer, true);
   for (const flag of ['webvisor', 'clickmap', 'trackLinks', 'accurateTrackBounce', 'ecommerce', 'trackHash', 'childIframe', 'sendTitle']) assert.equal(inits[0][2][flag], false);
+  assert.deepEqual(ymCalls.filter(c => c[1] === 'hit'), [[COUNTER, 'hit', 'https://primetime-booking.github.io/metrika-bridge.html']]);
+  assert.ok(ymCalls.findIndex(c => c[1] === 'init') < ymCalls.findIndex(c => c[1] === 'hit') && ymCalls.findIndex(c => c[1] === 'hit') < ymCalls.findIndex(c => c[1] === 'reachGoal'));
   assert.deepEqual(ymCalls.filter(c => c[1] === 'reachGoal'), [[COUNTER, 'reachGoal', 'page_opened', { segment: 'qr' }]]);
 
   // Official documented fallback mc.yandex.com on error of mc.yandex.ru; failure of both emits bridge-unavailable and closes port.
