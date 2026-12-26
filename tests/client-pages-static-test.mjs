@@ -18,7 +18,7 @@ assert.match(manifest.name, /PrimeTime/);
 
 const worker = read('sw.js');
 assert.match(worker, /CACHE_PREFIX = 'primetime-client-'/);
-assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v7`/);
+assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v8`/);
 assert.match(worker, /client\.navigate\(new URL\('\.\/', self\.location\.origin\)\.href\)/);
 assert.doesNotMatch(worker, /massage-izhevsk-/);
 for (const match of worker.matchAll(/'\.\/([^']+)'/g)) {

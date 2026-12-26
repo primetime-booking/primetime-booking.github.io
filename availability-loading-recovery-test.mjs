@@ -11,10 +11,10 @@ const serviceWorker = readFileSync(join(root, 'sw.js'), 'utf8');
 const loadAvailabilitySource = app.match(/async function loadAvailability\(\) \{[\s\S]*?\n\}(?=\r?\n\r?\nfunction openWaitlistDialog)/)?.[0] || '';
 assert.ok(loadAvailabilitySource, 'Не удалось извлечь загрузку свободного времени');
 assert.match(app, /retryAvailability[\s\S]*void loadAvailability\(\)/, 'Повтор availability не подключён');
-assert.match(index, /site-update\.js\?v=7[\s\S]*external-analytics\.js\?v=812[\s\S]*app\.js\?v=4/, 'Клиентская страница не ссылается на новый availability-пакет');
+assert.match(index, /site-update\.js\?v=7[\s\S]*external-analytics\.js\?v=814[\s\S]*app\.js\?v=4/, 'Клиентская страница не ссылается на новый availability-пакет');
 assert.match(siteUpdate, /sw\.js\?v=7/, 'Update-check не запрашивает новый service worker');
-assert.match(serviceWorker, /CACHE_PREFIX\}v7/, 'Версия PWA-кэша не обновлена');
-assert.match(serviceWorker, /external-analytics\.js\?v=812[\s\S]*app\.js\?v=4/, 'Новый app.js не добавлен в PWA-кэш');
+assert.match(serviceWorker, /CACHE_PREFIX\}v8/, 'Версия PWA-кэша не обновлена');
+assert.match(serviceWorker, /external-analytics\.js\?v=814[\s\S]*app\.js\?v=4/, 'Новый app.js не добавлен в PWA-кэш');
 
 const dates = [
   { iso:'2099-09-07', label:'7 сентября', weekday:'пн', day:7 },

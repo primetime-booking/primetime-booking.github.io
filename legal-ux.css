@@ -43,7 +43,7 @@ html { scroll-behavior: smooth; }
 .legal-choice { margin: 28px 0; padding: 20px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(210px, .7fr); gap: 22px; border: 1px solid #cee3d5; border-radius: 16px; background: var(--legal-soft); }
 .legal-choice > div:last-child { align-self: center; }
 .legal-choice #visitorPresenceState { margin-top: 0; color: var(--legal-accent-strong); font-size: .8rem; font-weight: 650; }
-.legal-choice .privacy-choice { min-height: 42px; margin-top: 9px; padding: 0 14px; border: 1px solid #a8c8b5; border-radius: 11px; background: #fff; color: var(--legal-accent-strong); font: inherit; font-size: .8rem; font-weight: 720; cursor: pointer; }
+.legal-choice .privacy-choice { min-height: 44px; margin-top: 9px; padding: 0 14px; border: 1px solid #a8c8b5; border-radius: 11px; background: #fff; color: var(--legal-accent-strong); font: inherit; font-size: .8rem; font-weight: 720; cursor: pointer; }
 .legal-choice .privacy-choice:hover, .legal-choice .privacy-choice:focus-visible { border-color: var(--legal-accent); outline: none; box-shadow: 0 0 0 3px rgba(22,121,74,.1); }
 .legal-details { border-top: 1px solid var(--legal-line); border-bottom: 1px solid var(--legal-line); }
 .legal-details summary { min-height: 76px; padding: 14px 2px; display: flex; align-items: center; justify-content: space-between; gap: 24px; list-style: none; cursor: pointer; }

@@ -113,9 +113,9 @@ assert.match(vendorSource, /\}\("3\.1\.0"\)/, 'Вендорный файл до�
 assert.doesNotMatch(vendorSource, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/, 'VK Bridge не должен сам обращаться к сети');
 assert.match(read('vendor/vk-bridge-3.1.0.LICENSE'), /MIT License/, 'Рядом с VK Bridge должна лежать лицензия');
 assert.match(indexHtml, /script-src 'self' https:\/\/telegram\.org;/, 'CSP страницы записи не расширяется внешними скриптами');
-const indexScripts = `<script src="vendor/vk-bridge-3.1.0.min.js" integrity="${vendorIntegrity}" defer></script><script src="vk-miniapp.js?v=813" defer></script><script src="external-analytics.js?v=812" defer></script><script src="app.js?v=4" defer></script>`;
+const indexScripts = `<script src="vendor/vk-bridge-3.1.0.min.js" integrity="${vendorIntegrity}" defer></script><script src="vk-miniapp.js?v=813" defer></script><script src="yandex-metrika-client.js?v=1" defer></script><script src="external-analytics.js?v=814" defer></script><script src="app.js?v=4" defer></script>`;
 assert.ok(indexHtml.includes(indexScripts), 'index.html должен подключать VK Bridge с верным SRI и vk-miniapp.js перед external-analytics и app.js');
-assert.match(worker, /'\.\/vendor\/vk-bridge-3\.1\.0\.min\.js',[\s\S]*?'\.\/vk-miniapp\.js\?v=813',[\s\S]*?'\.\/external-analytics\.js\?v=812'/, 'sw.js не кэширует VK Bridge и vk-miniapp.js');
+assert.match(worker, /'\.\/vendor\/vk-bridge-3\.1\.0\.min\.js',[\s\S]*?'\.\/vk-miniapp\.js\?v=813',[\s\S]*?'\.\/external-analytics\.js\?v=814'/, 'sw.js не кэширует VK Bridge и vk-miniapp.js');
 
 // --- VK module in isolated context -----------------------------------------
 

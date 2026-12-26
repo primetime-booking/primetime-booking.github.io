@@ -57,8 +57,32 @@ await lifecycle(incomplete.handlers.install);
 await lifecycle(incomplete.handlers.activate);
 assert.equal(incomplete.state.skipped, true);
 assert.equal(incomplete.state.claimed, true);
-assert.deepEqual(deleted, ['primetime-client-v7']);
+assert.deepEqual(deleted, ['primetime-client-v8']);
 incomplete.context.request = new Request('https://primetime-booking.github.io/');
 assert.equal(await (await runInNewContext('networkFirstNavigation(request)', incomplete.context)).text(), 'OLD OFFLINE');
 
 console.log('Pages SW cache failures: PASS');
+
+// Bridge page and bridge script always bypass Service Worker fetch handling (no respondWith).
+{
+  const okCaches = {
+    async open() { return { async addAll() {}, async add() {}, async put() {} }; },
+    async match() { return undefined; },
+    async keys() { return []; },
+    async delete() { return true; },
+  };
+  const bridgeSw = createWorker(okCaches, async () => new Response('BRIDGE-NET'));
+  await lifecycle(bridgeSw.handlers.install);
+  await lifecycle(bridgeSw.handlers.activate);
+  for (const [url, mode] of [
+    ['https://primetime-booking.github.io/metrika-bridge.html?x=1', 'navigate'],
+    ['https://primetime-booking.github.io/metrika-bridge.js?v=1', 'no-cors'],
+  ]) {
+    let responded = false;
+    bridgeSw.handlers.fetch({ request: { method: 'GET', url, mode }, respondWith() { responded = true; } });
+    assert.equal(responded, false, `${url} не должен перехватываться SW`);
+  }
+  let assetResponded = false;
+  bridgeSw.handlers.fetch({ request: { method: 'GET', url: 'https://primetime-booking.github.io/styles.css?v=811', mode: 'no-cors' }, respondWith() { assetResponded = true; } });
+  assert.equal(assetResponded, true, 'Обычный статический ресурс обрабатывается SW');
+}
