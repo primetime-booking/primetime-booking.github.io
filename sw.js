@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'primetime-client-';
-const CACHE = `${CACHE_PREFIX}v9`;
-const CACHE_READY = './.precache-ready-v9';
+const CACHE = `${CACHE_PREFIX}v10`;
+const CACHE_READY = './.precache-ready-v10';
 
 const CORE_ASSETS = [
   './',
@@ -33,7 +33,7 @@ const CORE_ASSETS = [
 
 const OPTIONAL_ASSETS = [
   './booking.html',
-  './booking.js?v=812',
+  './booking.js?v=813',
   './my-bookings.html',
   './my-bookings.js?v=6',
   './waitlist.html',
