@@ -13,7 +13,7 @@ assert.ok(loadAvailabilitySource, 'Не удалось извлечь загру
 assert.match(app, /retryAvailability[\s\S]*void loadAvailability\(\)/, 'Повтор availability не подключён');
 assert.match(index, /site-update\.js\?v=7[\s\S]*external-analytics\.js\?v=814[\s\S]*app\.js\?v=5/, 'Клиентская страница не ссылается на новый availability-пакет');
 assert.match(siteUpdate, /sw\.js\?v=7/, 'Update-check не запрашивает новый service worker');
-assert.match(serviceWorker, /CACHE_PREFIX\}v9/, 'Версия PWA-кэша не обновлена');
+assert.match(serviceWorker, /CACHE_PREFIX\}v10/, 'Версия PWA-кэша не обновлена');
 assert.match(serviceWorker, /external-analytics\.js\?v=814[\s\S]*app\.js\?v=5/, 'Новый app.js не добавлен в PWA-кэш');
 
 const dates = [
