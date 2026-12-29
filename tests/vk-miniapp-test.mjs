@@ -81,7 +81,7 @@ assert.match(extractSource, /with \(scope\) \{/, 'Фрагмент app.js под
 assert.match(extractSource, /async function submitBooking\(event\) \{/, 'Фрагмент должен содержать настоящую submitBooking');
 
 assert.match(standHtml, /Content-Security-Policy" content="default-src 'self'/, 'Стенд должен быть изолирован CSP');
-assert.match(standHtml, /<script src="vk-miniapp\.js\?v=813" defer><\/script>\s*<script src="vk-miniapp-app-extract\.js\?v=812" defer><\/script>\s*<script src="vk-miniapp-test\.js\?v=812" defer><\/script>/, 'Стенд не подключает модуль, фрагмент app.js и имитацию в нужном порядке');
+assert.match(standHtml, /<script src="vk-miniapp\.js\?v=813" defer><\/script>\s*<script src="vk-miniapp-app-extract\.js\?v=813" defer><\/script>\s*<script src="vk-miniapp-test\.js\?v=813" defer><\/script>/, 'Стенд не подключает модуль, фрагмент app.js и имитацию в нужном порядке');
 for (const id of ['vkStand', 'vkLaunchState', 'vkLaunchSim', 'vkBridgeMode', 'vkInit', 'vkInitState', 'vkLinkState', 'vkLink',
   'vkService', 'vkDate', 'vkTime', 'vkReplyMode', 'bookingFlow', 'clientName', 'clientPhone', 'bookingBenefitCode',
   'dataConsent', 'formError', 'submitBooking', 'success', 'successTitle', 'successDetails', 'manageBooking',
@@ -113,7 +113,7 @@ assert.match(vendorSource, /\}\("3\.1\.0"\)/, 'Вендорный файл до�
 assert.doesNotMatch(vendorSource, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/, 'VK Bridge не должен сам обращаться к сети');
 assert.match(read('vendor/vk-bridge-3.1.0.LICENSE'), /MIT License/, 'Рядом с VK Bridge должна лежать лицензия');
 assert.match(indexHtml, /script-src 'self' https:\/\/telegram\.org;/, 'CSP страницы записи не расширяется внешними скриптами');
-const indexScripts = `<script src="vendor/vk-bridge-3.1.0.min.js" integrity="${vendorIntegrity}" defer></script><script src="vk-miniapp.js?v=813" defer></script><script src="yandex-metrika-client.js?v=1" defer></script><script src="external-analytics.js?v=814" defer></script><script src="app.js?v=4" defer></script>`;
+const indexScripts = `<script src="vendor/vk-bridge-3.1.0.min.js" integrity="${vendorIntegrity}" defer></script><script src="vk-miniapp.js?v=813" defer></script><script src="yandex-metrika-client.js?v=1" defer></script><script src="external-analytics.js?v=814" defer></script><script src="app.js?v=5" defer></script>`;
 assert.ok(indexHtml.includes(indexScripts), 'index.html должен подключать VK Bridge с верным SRI и vk-miniapp.js перед external-analytics и app.js');
 assert.match(worker, /'\.\/vendor\/vk-bridge-3\.1\.0\.min\.js',[\s\S]*?'\.\/vk-miniapp\.js\?v=813',[\s\S]*?'\.\/external-analytics\.js\?v=814'/, 'sw.js не кэширует VK Bridge и vk-miniapp.js');
 
@@ -347,7 +347,13 @@ function createPage({ sessionStorage, localStorage, server, serviceId = SERVICE_
     '#bookingFlow': { hidden: false },
     '#success': { hidden: true },
     '#successTitle': { textContent: '' },
-    '#successDetails': { innerHTML: '' },
+    '#successDetails': { innerHTML: '', append() {} },
+    '#success > small': {},
+    '#success .success-mark': {},
+    '#success .telegram-connect-skip': {},
+    '#success .success-appointment .local-note': {},
+    '#saveSuccessCalendar': {},
+    '#successPayment': {},
     '#manageBooking': { hidden: true, href: '' },
     '#telegramConnect': { hidden: true },
     '.booking-card': { scrollIntoView() {} }
@@ -387,6 +393,7 @@ function createPage({ sessionStorage, localStorage, server, serviceId = SERVICE_
     setSubmitLabel: text => { elements['#submitBooking'].textContent = text; },
     updateSubmitAvailability: () => { elements['#submitBooking'].disabled = Boolean(scope.bookingSubmissionPending); },
     buildSuccessCalendarEvent: fields => fields,
+    money: value => String(value)+' ₽',
     saveClientContact: () => {},
     successDetailsMarkup: (service, performer, dateLabel, range) => `${service} · ${performer} · ${dateLabel} · ${range}`,
     timeRange: (value, duration) => `${value}–${String(duration)}`,
@@ -407,7 +414,7 @@ function createPage({ sessionStorage, localStorage, server, serviceId = SERVICE_
     sessionStorage,
     localStorage,
     navigator: { onLine: true },
-    document: { referrer: '' },
+    document: { referrer: '', createElement() { return {}; } },
     location: { href: 'https://primetime-booking.github.io/vk-miniapp-test.html?org=trial', hostname: 'primetime-booking.github.io', search: '' }
   };
   context.window = context;

@@ -119,7 +119,9 @@ function renderBookings(items) {
   }).join('');
 }
 
+let bookingsRevision = 0;
 async function loadBookings() {
+  const revision = ++bookingsRevision;
   const token = sessionToken;
   $('#clientBookingsLoading').hidden = false;
   $('#clientBookingsError').hidden = true;
@@ -129,7 +131,7 @@ async function loadBookings() {
   let error = null;
   for (const rpcName of ['get_client_bookings_v3', 'get_client_bookings_v2', 'get_client_bookings']) {
     ({ data, error } = await db.rpc(rpcName, { p_session_token: token }));
-    if (sessionToken !== token || bookingOnly) return false;
+    if (revision !== bookingsRevision || sessionToken !== token || bookingOnly) return false;
     if (!error) break;
   }
   $('#clientBookingsLoading').hidden = true;

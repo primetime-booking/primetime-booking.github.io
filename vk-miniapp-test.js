@@ -200,6 +200,7 @@
       setSubmitLabel,
       updateSubmitAvailability,
       buildSuccessCalendarEvent: fields => ({ uid: fields.uid, date: fields.date, time: String(fields.time || '').slice(0, 5) }),
+      money: value => String(value)+' ₽',
       saveClientContact: () => {},
       successDetailsMarkup: (service, performer, dateLabel, range) => `${service} · ${performer} · ${dateLabel} · ${range}`,
       timeRange: (time, duration) => {

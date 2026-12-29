@@ -351,7 +351,8 @@ function createDates() {
 
 const dates = createDates();
 state.date = dates[0].iso;
-function money(value) { return `${new Intl.NumberFormat('ru-RU').format(value)} ₽`; }
+const priceFormatter = new Intl.NumberFormat('ru-RU');
+function money(value) { return `${priceFormatter.format(value)} ₽`; }
 function selectedService() { return state.services.find(item => item.id === state.serviceId); }
 function locationEligibleServices() {
   if (!state.resourceScheduling || !state.teamMode) return state.services;
@@ -422,6 +423,30 @@ async function loadPublicSlots(service, start, end, locationId = state.locationI
   return availabilityRpc('get_available_slots', parameters, signal);
 }
 
+function renderPublicOrganization() {
+  if (!bookingQuery.has('org')) return;
+  const organization = state.organization;
+  const location = organization && state.locations.find(item => item.id === state.locationId);
+  const name = String(organization?.name || '').trim();
+  const title = name || 'Онлайн-запись';
+  document.title = name ? name + ' — онлайн-запись' : title;
+  const brand = $('.booking-client-header .brand');
+  if (brand) {
+    brand.setAttribute('aria-label', title + ' — на главную');
+    const label = brand.querySelector('strong');
+    const mark = brand.querySelector('.brand-mark');
+    const subtitle = brand.querySelector('small');
+    if (label) label.textContent = title;
+    if (mark) mark.textContent = Array.from(title)[0];
+    if (subtitle) subtitle.textContent = location?.name || '';
+  }
+  const address = $('.booking-address');
+  if (address) {
+    address.textContent = location?.address || '';
+    address.hidden = !address.textContent;
+  }
+}
+
 function renderLocations() {
   const field = $('#locationFilter');
   const select = $('#locationSelect');
@@ -436,6 +461,7 @@ function renderLocations() {
   }
   select.innerHTML = state.locations.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === state.locationId ? 'selected' : ''}>${escapeHtml(item.name || 'Филиал')}${item.address ? ` · ${escapeHtml(item.address)}` : ''}</option>`).join('');
   field.hidden = state.locations.length < 2;
+  renderPublicOrganization();
 }
 function selectedDate() { return dates.find(item => item.iso === state.date); }
 function timeRange(time, duration) {
@@ -543,16 +569,35 @@ function reviewCountLabel(value) {
   return `${count} ${noun}`;
 }
 
+function serviceInfoButton(item) {
+  return serviceCardHasContent(state.serviceCards.get(item.id))
+    ? `<button class="service-info-button" type="button" data-service-info="${escapeHtml(item.id)}" aria-label="Подробнее: ${escapeHtml(serviceName(item.name))}" aria-haspopup="dialog"><span>Подробнее</span><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#icon-arrow-right"></use></svg></button>` : '';
+}
+
 async function loadServiceCards(revision) {
-  const ids = state.services.map(item => item.id).filter(Boolean).slice(0, 100);
   state.serviceCards = new Map();
-  if (!ids.length) return;
-  let result;
-  try { result = await db.rpc('get_public_service_cards_v159', { p_service_ids:ids }); }
-  catch { return; }
-  if (revision !== servicesLoadRevision || result.error) return;
-  state.serviceCards = new Map((result.data || []).map(item => [item.service_id, item]));
-  renderServices();
+  const services = new Map(state.services.filter(item => item.id).map(item => [item.id, item]));
+  const ids = [...services.keys()];
+  // v159 accepts up to 100 IDs. Keep requests sequential and preserve the focused row.
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100);
+    let result;
+    try { result = await db.rpc('get_public_service_cards_v159', { p_service_ids:batch }); }
+    catch { return; }
+    if (revision !== servicesLoadRevision || result?.error || !Array.isArray(result?.data)) return;
+    const requested = new Set(batch);
+    const added = new Set();
+    for (const card of result.data) {
+      if (!requested.has(card?.service_id)) continue;
+      state.serviceCards.set(card.service_id, card);
+      if (serviceCardHasContent(card)) added.add(card.service_id);
+    }
+    if (!added.size) continue;
+    for (const button of $('#services').querySelectorAll('[data-service]')) {
+      const id = button.dataset.service;
+      if (added.has(id) && !button.nextElementSibling) button.insertAdjacentHTML('afterend', serviceInfoButton(services.get(id)));
+    }
+  }
 }
 
 function rejectRequestedBookingLink(message = 'Эта ссылка больше недоступна.') {
@@ -586,6 +631,7 @@ async function loadServices() {
   state.resourceScheduling = false;
   state.branchShiftScheduling = false;
   state.organization = null;
+  renderPublicOrganization();
   state.locations = [];
   state.locationId = '';
   if (invalidLinkParameter || conflictingGroupLink) {
@@ -594,26 +640,31 @@ async function loadServices() {
   }
   if (requestedOrganizationSlug) {
     let catalogResult = await db.rpc('get_public_minuta_catalog_v5', { p_slug: requestedOrganizationSlug });
+    if (revision !== servicesLoadRevision) return false;
     let appearanceAwareCatalog = !catalogResult.error;
     let shiftAwareCatalog = !catalogResult.error;
     if (isMissingRpc(catalogResult.error, 'get_public_minuta_catalog_v5')) {
       catalogResult = await db.rpc('get_public_minuta_catalog_v4', { p_slug: requestedOrganizationSlug });
+      if (revision !== servicesLoadRevision) return false;
       appearanceAwareCatalog = false;
       shiftAwareCatalog = !catalogResult.error;
     }
     if (isMissingRpc(catalogResult.error, 'get_public_minuta_catalog_v4')) {
       catalogResult = await db.rpc('get_public_minuta_catalog_v3', { p_slug: requestedOrganizationSlug });
+      if (revision !== servicesLoadRevision) return false;
       shiftAwareCatalog = false;
     }
     let branchAwareCatalog = !catalogResult.error;
     let resourceAwareCatalog = !catalogResult.error && catalogResult.data?.resource_scheduling === true;
     if (isMissingRpc(catalogResult.error, 'get_public_minuta_catalog_v3')) {
       catalogResult = await db.rpc('get_public_minuta_catalog_v2', { p_slug: requestedOrganizationSlug });
+      if (revision !== servicesLoadRevision) return false;
       branchAwareCatalog = !catalogResult.error;
       resourceAwareCatalog = false;
     }
     if (isMissingRpc(catalogResult.error, 'get_public_minuta_catalog_v2')) {
       catalogResult = await db.rpc('get_public_minuta_catalog', { p_slug: requestedOrganizationSlug });
+      if (revision !== servicesLoadRevision) return false;
       branchAwareCatalog = false;
       resourceAwareCatalog = false;
     }
@@ -663,7 +714,20 @@ async function loadServices() {
   const requestedServiceFitsPerformer = !requestedServiceCandidate || !requestedPerformerId || requestedServiceCandidate.performer_id === requestedPerformerId;
   const requestedPerformerFitsLocation = !requestedPerformerId || !requestedLocationId || state.services.some(item => item.performer_id === requestedPerformerId && (!Array.isArray(item.location_ids) || item.location_ids.includes(requestedLocationId)));
   if ((requestedServiceId && !requestedServiceCandidate) || !requestedPerformerExists || !requestedLocationExists || !requestedServiceFitsLocation || !requestedServiceFitsPerformer || !requestedPerformerFitsLocation) {
+    const alternatives = requestedServiceId && !requestedServiceCandidate && state.organization && bookingQuery.has('org')
+      && requestedLocationExists && requestedPerformerExists && requestedPerformerFitsLocation
+      && state.services.some(item => (!requestedPerformerId || item.performer_id === requestedPerformerId)
+        && (!requestedLocationId || item.location_ids?.includes(requestedLocationId)));
     rejectRequestedBookingLink('Выбранная услуга, специалист или филиал недоступны для этой организации.');
+    if (alternatives) {
+      const url = new URL(location.href);
+      for (const key of ['service', 'repeat', 'date', 'time']) url.searchParams.delete(key);
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.textContent = 'Выбрать другую услугу';
+      link.className = 'service-details-button';
+      holder.querySelector('.empty-service')?.append(link);
+    }
     return false;
   }
   if (requestedPerformerId) state.performerId = requestedPerformerId;
@@ -691,6 +755,7 @@ async function loadServices() {
   else if (!locationServices.some(item => item.id === previousServiceId)) state.serviceId = '';
   setBookingStatus(locationServices.length ? 'open' : 'closed', locationServices.length ? 'Запись открыта' : 'В этом филиале пока нет доступных услуг');
   renderSpecialists();
+  state.serviceCards.clear();
   renderServices();
   void loadServiceCards(revision);
   if (state.organization) {
@@ -805,8 +870,7 @@ function renderServices() {
     const duration = Number(item.duration_minutes) === 1 ? 'Поминутная оплата' : durationLabel(item.duration_minutes);
     const performer = showPerformer ? ` · ${escapeHtml(item.performer_profiles?.display_name || 'Специалист')}` : '';
     const label = `${serviceName(item.name)}, ${duration}, ${money(item.price_rub)}${Number(item.duration_minutes) === 1 ? ' за минуту' : ''}`;
-    const more = serviceCardHasContent(state.serviceCards.get(item.id))
-      ? `<button class="service-info-button" type="button" data-service-info="${escapeHtml(item.id)}" aria-label="Подробнее: ${escapeHtml(serviceName(item.name))}" aria-haspopup="dialog"><span>Подробнее</span><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#icon-arrow-right"></use></svg></button>` : '';
+    const more = serviceInfoButton(item);
     return `<div class="service-option-row"><button class="option ${item.id === state.serviceId ? 'selected' : ''}" type="button" data-service="${item.id}" aria-label="${escapeHtml(label)}" aria-pressed="${item.id === state.serviceId}"><span class="option-main"><strong>${escapeHtml(serviceName(item.name))}</strong><small>${duration}${performer}</small></span><span class="option-price">${money(item.price_rub)}${Number(item.duration_minutes) === 1 ? '/мин' : ''}</span></button>${more}</div>`;
   }).join('');
   $('#serviceDetailsButton').hidden = true;
@@ -947,7 +1011,8 @@ function renderTimes() {
     const filtered = times;
     $('#timePeriods').innerHTML = '';
     if (!filtered.includes(state.time)) state.time = '';
-    const roundHours = availableBusinessTimes(state.date, Array.from({ length: 10 }, (_, index) => `${String(index + 10).padStart(2, '0')}:00`));
+    const standardHours = availableBusinessTimes(state.date, Array.from({ length: 10 }, (_, index) => `${String(index + 10).padStart(2, '0')}:00`));
+    const roundHours = [...new Set([...standardHours, ...filtered.filter(time => /^(?:[01]\d|2[0-3]):00$/.test(time))])].sort();
     $('#timeHours').innerHTML = roundHours.map(slot => {
       const available = filtered.includes(slot);
       const selected = slot === state.time;
@@ -1297,9 +1362,9 @@ function buildSuccessCalendarEvent({ service, performer, location: eventLocation
     uid,
     date,
     time: String(time).slice(0, 5),
-    title: `${service} — Массаж в Ижевске`,
+    title: state.organization?.name ? service + ' — ' + state.organization.name : service,
     description: `Исполнитель: ${performer}`,
-    location: eventLocation || 'Ижевск, ул. Карла Маркса, 304б',
+    location: eventLocation || '',
     startMs: calendarStartMs(date, time),
     endMs: calendarStartMs(date, time, duration),
     start: calendarTimestamp(date, time),
@@ -1529,26 +1594,41 @@ async function submitBooking(event) {
   const bookedLocation = state.teamMode ? state.locations.find(item => item.id === state.locationId) : null;
   const currentDate = new Date(`${current.booking_date}T00:00:00`);
   const currentDateLabel = currentDate.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' });
-  currentSuccessCalendarEvent = buildSuccessCalendarEvent({ service:current.service_name, performer:current.performer_name || 'Мастер', location:bookedLocation?.address || bookedLocation?.name || '', date:current.booking_date, time:current.booking_time, duration:current.duration_minutes, uid:current.booking_code });
+  const cancelled = current.status === 'cancelled';
+  const pending = current.status === 'new';
+  currentSuccessCalendarEvent = cancelled ? null : buildSuccessCalendarEvent({ service:current.service_name, performer:current.performer_name || 'Мастер', location:bookedLocation?.address || bookedLocation?.name || '', date:current.booking_date, time:current.booking_time, duration:current.duration_minutes, uid:current.booking_code });
   saveClientContact(name, phone);
   clearBookingAttempt();
   $('#bookingFlow').hidden = true;
   $('#success').hidden = false;
-  $('#successTitle').textContent = current.status === 'cancelled' ? 'Эта запись уже отменена' : `До встречи, ${name.split(/\s+/)[0]}!`;
+  $('#success > small').textContent = cancelled ? 'Статус записи' : pending ? 'Заявка отправлена' : 'Запись подтверждена';
+  $('#successTitle').textContent = cancelled ? 'Эта запись уже отменена' : pending ? 'Ожидает подтверждения' : 'До встречи, ' + name.split(/\s+/)[0] + '!';
+  $('#success .success-mark').hidden = cancelled || pending;
+  $('#saveSuccessCalendar').hidden = cancelled;
+  $('#success .telegram-connect-skip').hidden = cancelled || pending;
+  const facts = ['Код ' + current.booking_code, bookedLocation?.name];
+  if (current.price_rub != null && Number.isFinite(Number(current.price_rub))) facts.push(money(current.price_rub));
+  $('#success .success-appointment .local-note').hidden = true;
   $('#successDetails').innerHTML = successDetailsMarkup(current.service_name, current.performer_name || 'Мастер', currentDateLabel, timeRange(current.booking_time.slice(0, 5), current.duration_minutes));
+  const receipt = document.createElement('b');
+  receipt.textContent = facts.filter(Boolean).join(' · ');
+  $('#successDetails').append(receipt);
   if (manageToken) {
     const manageUrl = new URL('booking.html', location.href);
     manageUrl.hash = `token=${encodeURIComponent(manageToken)}`;
     $('#manageBooking').href = manageUrl.href;
     $('#manageBooking').hidden = false;
-    $('#telegramConnect').hidden = false;
-    void Promise.resolve(prepareTelegramAuthorization(manageToken)).catch(() => {});
+    $('#telegramConnect').hidden = cancelled;
+    if (!cancelled) void Promise.resolve(prepareTelegramAuthorization(manageToken)).catch(() => {});
     await bootstrapClientAccess(manageToken, phone, isCurrent);
     if (!isCurrent()) return;
-    const paymentCapability = await getPaymentCapability(manageToken);
-    if (!isCurrent()) return;
-    renderSuccessPayment(current, paymentCapability, manageToken);
-    if (current.status !== 'cancelled') notifyTelegramEvent('confirmation', manageToken);
+    if (cancelled) $('#successPayment').hidden = true;
+    else {
+      const paymentCapability = await getPaymentCapability(manageToken);
+      if (!isCurrent()) return;
+      renderSuccessPayment(current, paymentCapability, manageToken);
+      notifyTelegramEvent('confirmation', manageToken);
+    }
   }
   $('.booking-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

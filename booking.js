@@ -144,8 +144,18 @@ function setFreshness(kind, text) {
   element.className = `manage-freshness ${kind === 'stale' ? 'is-stale' : ''}`;
   element.textContent = text;
 }
+function closeCalendar() {
+  $('#addCalendar').hidden = true;
+  if ($('#calendarDialog').open) $('#calendarDialog').close();
+}
+
+function canMoveVisit() {
+  return state.booking?.status !== 'cancelled' && state.booking?.reschedule_allowed === true;
+}
+
 function markBookingStale(text = 'Не удалось обновить данные — показана сохранённая на экране версия.') {
   setFreshness('stale', text);
+  closeCalendar();
   $('#openReschedule').disabled = true;
   $('#cancelBooking').disabled = true;
   $('#confirmReschedule').disabled = true;
@@ -215,8 +225,16 @@ function renderBooking() {
   $('#manageTime').textContent = `Начало в ${String(item.booking_time).slice(0, 5)} по Самаре (UTC+4)`;
   $('#managePerformer').textContent = item.performer_name;
   $('#manageDuration').textContent = `${item.duration_minutes} мин`;
-  $('#managePrice').textContent = money(item.price_rub);
+  $('#managePrice').textContent = item.price_rub == null ? 'Уточните у мастера' : money(item.price_rub);
   const cancelled = item.status === 'cancelled';
+  if (cancelled || uncertainAction) closeCalendar();
+  else $('#addCalendar').hidden = false;
+  if (!canMoveVisit()) {
+    state.time = '';
+    $('#reschedulePanel').hidden = true;
+    $('#manageActions').hidden = false;
+    $('#confirmReschedule').disabled = true;
+  }
   $('#attendanceConfirmation').hidden = item.status !== 'new';
   $('#confirmAttendance').disabled = item.status !== 'new';
   $('#openReschedule').disabled = cancelled || !item.reschedule_allowed;
@@ -260,7 +278,7 @@ function renderBooking() {
     if (canCreate) link.dataset.paymentToken = token;
   }
   setFreshness('fresh', `Проверено в ${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`);
-  if (cancelled) $('#manageActions').classList.add('cancelled');
+  $('#manageActions').classList.toggle('cancelled', cancelled);
   applyMutationLock();
 }
 
@@ -285,6 +303,18 @@ async function confirmAttendance() {
   }
 }
 
+function validVisit(item) {
+  if (!item || !['new', 'confirmed', 'cancelled'].includes(item.status)) return false;
+  if (typeof item.booking_code !== 'string' || !item.booking_code.trim() || typeof item.service_name !== 'string') return false;
+  if (state.booking && item.booking_code !== state.booking.booking_code) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(item.booking_date) || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/.test(item.booking_time)) return false;
+  const day = new Date(item.booking_date + 'T00:00:00Z');
+  return Number.isFinite(day.getTime()) && day.toISOString().startsWith(item.booking_date)
+    && Number.isInteger(item.duration_minutes) && item.duration_minutes > 0
+    && (item.price_rub === null || Number.isFinite(item.price_rub))
+    && typeof item.cancel_allowed === 'boolean' && typeof item.reschedule_allowed === 'boolean';
+}
+
 async function loadBooking(options = {}) {
   const revision = ++bookingLoadRevision;
   if (!options.silent) {
@@ -300,8 +330,14 @@ async function loadBooking(options = {}) {
   } catch (caught) { error = caught; }
   const paymentCapability = await paymentCapabilityPromise;
   if (revision !== bookingLoadRevision) return false;
-  if (error) { if (!options.silent) showLoadError(); else markBookingStale(); return false; }
-  if (!data?.length) { if (!options.silent) showNotFound(); else markBookingStale('Запись больше не найдена — обновите страницу или свяжитесь с исполнителем.'); return false; }
+  if (error) { $('#manageLoading').hidden = true; if (state.booking) markBookingStale(); else showLoadError(); return false; }
+  if (Array.isArray(data) && !data.length) { if (!options.silent) showNotFound(); else markBookingStale('Запись больше не найдена — обновите страницу или свяжитесь с исполнителем.'); return false; }
+  if (!Array.isArray(data) || data.length !== 1 || !validVisit(data[0])) {
+    if (state.booking) { $('#manageLoading').hidden = true; markBookingStale(); }
+    else showLoadError();
+    return false;
+  }
+  if (uncertainAction === 'refresh' && !rescheduleAttempt) clearRecovery();
   state.booking = data[0];
   state.paymentCapability = paymentCapability;
   $('#manageLoading').hidden = true;
@@ -340,12 +376,12 @@ function renderTimes() {
   if (!times.includes(state.time)) state.time = times[0] || '';
   $('#manageTimes').innerHTML = times.map(time => `<button class="time ${time === state.time ? 'selected' : ''}" type="button" data-manage-time="${time}">${time}</button>`).join('');
   $('#manageNoTimes').hidden = Boolean(times.length);
-  $('#confirmReschedule').disabled = !state.time || mutationLocked();
+  $('#confirmReschedule').disabled = !state.time || mutationLocked() || !canMoveVisit();
   applyMutationLock();
 }
 
 async function openReschedule() {
-  if (mutationLocked()) return;
+  if (mutationLocked() || !canMoveVisit()) return;
   $('#manageFormError').hidden = true;
   $('#reschedulePanel').hidden = false;
   $('#manageActions').hidden = true;
@@ -371,6 +407,7 @@ async function openReschedule() {
   if (error && isMissingRpc(error, 'get_reschedule_slots_v3')) {
     ({ data, error } = await db.rpc('get_reschedule_slots', parameters));
   }
+  if (!canMoveVisit() || $('#reschedulePanel').hidden) return;
   state.dates.forEach(item => state.availability.set(item.iso, []));
   if (!error) (data || []).forEach(item => state.availability.set(item.booking_date, [...(state.availability.get(item.booking_date) || []), String(item.booking_time).slice(0, 5)]));
   const first = state.dates.find(item => (state.availability.get(item.iso) || []).length);
@@ -387,7 +424,7 @@ async function openReschedule() {
 function closeReschedule() { if (mutationBusy) return; $('#reschedulePanel').hidden = true; $('#manageActions').hidden = false; }
 
 async function confirmReschedule() {
-  if (!state.time || mutationLocked()) return;
+  if (!state.time || mutationLocked() || !canMoveVisit() || $('#reschedulePanel').hidden) return;
   if (!availableBusinessTimes(state.date, [state.time]).length) { renderDates(); renderTimes(); notify('Это время уже прошло по Самаре. Выберите другое.'); return; }
   const attempt = { requestId:createRequestId(), date:state.date, time:state.time };
   try {
@@ -486,9 +523,9 @@ function calendarText(value) { return String(value).replace(/\\/g, '\\\\').repla
 function calendarEvent() {
   const item = state.booking;
   return {
-    title: `${item.service_name} — Массаж в Ижевске`,
-    description: `Исполнитель: ${item.performer_name}`,
-    location: 'Ижевск, ул. Карла Маркса, 304б',
+    title: item.service_name,
+    description: 'Исполнитель: ' + item.performer_name,
+    location: item.location_address || '',
     startMs: calendarStartMs(item.booking_date, item.booking_time),
     endMs: calendarStartMs(item.booking_date, item.booking_time, item.duration_minutes),
     start: calendarTimestamp(item.booking_date, item.booking_time),
@@ -532,6 +569,7 @@ function androidCalendarIntent(event) {
 }
 
 function addToCalendar() {
+  if (!state.booking || state.booking.status === 'cancelled' || uncertainAction) return;
   const dialog = $('#calendarDialog');
   if (!dialog || typeof dialog.showModal !== 'function') { appleCalendarFile(); return; }
   $('#addAndroidCalendar').href = androidCalendarIntent(calendarEvent());

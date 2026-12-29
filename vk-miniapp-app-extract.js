@@ -265,26 +265,41 @@ async function submitBooking(event) {
   const bookedLocation = state.teamMode ? state.locations.find(item => item.id === state.locationId) : null;
   const currentDate = new Date(`${current.booking_date}T00:00:00`);
   const currentDateLabel = currentDate.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' });
-  currentSuccessCalendarEvent = buildSuccessCalendarEvent({ service:current.service_name, performer:current.performer_name || 'Мастер', location:bookedLocation?.address || bookedLocation?.name || '', date:current.booking_date, time:current.booking_time, duration:current.duration_minutes, uid:current.booking_code });
+  const cancelled = current.status === 'cancelled';
+  const pending = current.status === 'new';
+  currentSuccessCalendarEvent = cancelled ? null : buildSuccessCalendarEvent({ service:current.service_name, performer:current.performer_name || 'Мастер', location:bookedLocation?.address || bookedLocation?.name || '', date:current.booking_date, time:current.booking_time, duration:current.duration_minutes, uid:current.booking_code });
   saveClientContact(name, phone);
   clearBookingAttempt();
   $('#bookingFlow').hidden = true;
   $('#success').hidden = false;
-  $('#successTitle').textContent = current.status === 'cancelled' ? 'Эта запись уже отменена' : `До встречи, ${name.split(/\s+/)[0]}!`;
+  $('#success > small').textContent = cancelled ? 'Статус записи' : pending ? 'Заявка отправлена' : 'Запись подтверждена';
+  $('#successTitle').textContent = cancelled ? 'Эта запись уже отменена' : pending ? 'Ожидает подтверждения' : 'До встречи, ' + name.split(/\s+/)[0] + '!';
+  $('#success .success-mark').hidden = cancelled || pending;
+  $('#saveSuccessCalendar').hidden = cancelled;
+  $('#success .telegram-connect-skip').hidden = cancelled || pending;
+  const facts = ['Код ' + current.booking_code, bookedLocation?.name];
+  if (current.price_rub != null && Number.isFinite(Number(current.price_rub))) facts.push(money(current.price_rub));
+  $('#success .success-appointment .local-note').hidden = true;
   $('#successDetails').innerHTML = successDetailsMarkup(current.service_name, current.performer_name || 'Мастер', currentDateLabel, timeRange(current.booking_time.slice(0, 5), current.duration_minutes));
+  const receipt = document.createElement('b');
+  receipt.textContent = facts.filter(Boolean).join(' · ');
+  $('#successDetails').append(receipt);
   if (manageToken) {
     const manageUrl = new URL('booking.html', location.href);
     manageUrl.hash = `token=${encodeURIComponent(manageToken)}`;
     $('#manageBooking').href = manageUrl.href;
     $('#manageBooking').hidden = false;
-    $('#telegramConnect').hidden = false;
-    void Promise.resolve(prepareTelegramAuthorization(manageToken)).catch(() => {});
+    $('#telegramConnect').hidden = cancelled;
+    if (!cancelled) void Promise.resolve(prepareTelegramAuthorization(manageToken)).catch(() => {});
     await bootstrapClientAccess(manageToken, phone, isCurrent);
     if (!isCurrent()) return;
-    const paymentCapability = await getPaymentCapability(manageToken);
-    if (!isCurrent()) return;
-    renderSuccessPayment(current, paymentCapability, manageToken);
-    if (current.status !== 'cancelled') notifyTelegramEvent('confirmation', manageToken);
+    if (cancelled) $('#successPayment').hidden = true;
+    else {
+      const paymentCapability = await getPaymentCapability(manageToken);
+      if (!isCurrent()) return;
+      renderSuccessPayment(current, paymentCapability, manageToken);
+      notifyTelegramEvent('confirmation', manageToken);
+    }
   }
   $('.booking-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

@@ -69,3 +69,13 @@ assert.match(app, /if \(!\$\('#dataConsent'\)\.checked\) \{ showError\('Подт
 assert.match(app, /if \(!available\) \{[\s\S]*state\.time = '';[\s\S]*await showStep\(2\);/, 'Серверная перепроверка не возвращает клиента к выбору занятого времени');
 
 console.log('public booking flow test: OK');
+
+for (const times of [['09:00'], ['09:00','09:45','10:30','11:15'], ['08:00','20:00','23:00']]) {
+  const ui = runRenderTimes(times);
+  const html = ui.get('#timeHours').innerHTML + ui.get('#times').innerHTML;
+  const active = [...html.matchAll(/<button[^>]*data-time="([^"]+)"[^>]*>/g)]
+    .filter(match => !match[0].includes('disabled')).map(match=>match[1]).sort();
+  assert.deepEqual(active, [...times].sort());
+}
+assert.doesNotMatch(readFileSync(join(root, 'index.html'), 'utf8'), /с шагом 5 минут/);
+console.log('PASS early, late and 45 minute slots without duplicates');
