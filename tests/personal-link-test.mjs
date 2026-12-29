@@ -40,6 +40,6 @@ events.pagehide();
 assert.equal(input.value,'');
 assert.doesNotMatch(section,/localStorage|sessionStorage|postMessage|fetch\(|console\./);
 assert.match(read('index.html'),/widget-bookings" href="my-bookings.html">Мои записи/);
-assert.match(read('my-bookings.html'),/my-bookings\.js\?v=5/);
-assert.match(read('sw.js'),/my-bookings\.js\?v=5/);
+assert.match(read('my-bookings.html'),/my-bookings\.js\?v=6/);
+assert.match(read('sw.js'),/my-bookings\.js\?v=6/);
 console.log('PASS personal link validation and routing');

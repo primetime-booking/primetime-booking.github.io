@@ -39,7 +39,7 @@ const flush = async (ms = 0) => {
 
 // --- 1. Static contract ---
 assert.match(index, /frame-src 'self' https:\/\/oauth\.telegram\.org;/, 'index.html CSP must allow same-origin sandbox iframe');
-assert.match(index, /<script src="external-analytics\.js\?v=814" defer><\/script><script src="app\.js\?v=4" defer><\/script>/, 'index.html loads external-analytics?v=814 before app.js?v=4');
+assert.match(index, /<script src="external-analytics\.js\?v=814" defer><\/script><script src="app\.js\?v=5" defer><\/script>/, 'index.html loads external-analytics?v=814 before app.js?v=5');
 assert.match(index, /<script src="yandex-metrika-client\.js\?v=1" defer><\/script><script src="external-analytics\.js\?v=814" defer><\/script>/, 'transport loads before consent module');
 assert.match(privacyHtml, /<script src="yandex-metrika-client\.js\?v=1" defer><\/script><script src="external-analytics\.js\?v=814" defer><\/script><script src="privacy\.js\?v=814" defer><\/script>/, 'privacy.html loads transport, consent module and privacy.js');
 assert.doesNotMatch(privacyHtml, /(?<![а-яё])мост(?![а-яё])/iu, 'user-facing privacy text must not use technical term "мост"');
@@ -48,8 +48,8 @@ assert.match(privacyHtml, /IP-адрес/u);
 assert.match(privacyHtml, /в этой вкладке/u);
 assert.match(privacyHtml, /Повтор/u);
 assert.doesNotMatch(privacyJs, /мост/iu);
-assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v8`/);
-assert.match(worker, /CACHE_READY = '\.\/\.precache-ready-v8'/);
+assert.match(worker, /CACHE = `\$\{CACHE_PREFIX\}v9`/);
+assert.match(worker, /CACHE_READY = '\.\/\.precache-ready-v9'/);
 assert.match(worker, /'\.\/yandex-metrika-client\.js\?v=1',[\s\S]*?'\.\/external-analytics\.js\?v=814'/);
 assert.match(worker, /'\.\/privacy\.js\?v=814'/);
 assert.match(worker, /url\.pathname === '\/metrika-bridge\.html' \|\| url\.pathname === '\/metrika-bridge\.js'/);
