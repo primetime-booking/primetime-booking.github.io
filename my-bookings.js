@@ -467,7 +467,10 @@ async function logout(options = {}) {
   renderedBookingRows = new WeakMap();
   clearSessionToken();
   $('#clientRestoreCard').hidden = true;
-  if (current && !options.localOnly) db.rpc('revoke_client_session', { p_session_token: current });
+  if (current && !options.localOnly) {
+    // Consume the lazy RPC once without making local logout wait for the network.
+    void Promise.resolve().then(() => db.rpc('revoke_client_session', { p_session_token: current })).catch(() => {});
+  }
   $('#clientBookingsCard').hidden = true;
   $('#clientLoginCard').hidden = false;
   $('#clientLoginCode').value = '';
