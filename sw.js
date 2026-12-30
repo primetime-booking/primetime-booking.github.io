@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'primetime-client-';
-const CACHE = `${CACHE_PREFIX}v10`;
-const CACHE_READY = './.precache-ready-v10';
+const CACHE = `${CACHE_PREFIX}v11`;
+const CACHE_READY = './.precache-ready-v11';
 
 const CORE_ASSETS = [
   './',
@@ -28,14 +28,14 @@ const CORE_ASSETS = [
   './yandex-metrika-client.js?v=1',
   './external-analytics.js?v=814',
   './metrika-bridge.js',
-  './app.js?v=5'
+  './app.js?v=6'
 ];
 
 const OPTIONAL_ASSETS = [
   './booking.html',
   './booking.js?v=813',
   './my-bookings.html',
-  './my-bookings.js?v=6',
+  './my-bookings.js?v=7',
   './waitlist.html',
   './waitlist.js?v=811',
   './messages.html',

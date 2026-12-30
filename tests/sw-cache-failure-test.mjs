@@ -57,7 +57,7 @@ await lifecycle(incomplete.handlers.install);
 await lifecycle(incomplete.handlers.activate);
 assert.equal(incomplete.state.skipped, true);
 assert.equal(incomplete.state.claimed, true);
-assert.deepEqual(deleted, ['primetime-client-v10']);
+assert.deepEqual(deleted, ['primetime-client-v11']);
 incomplete.context.request = new Request('https://primetime-booking.github.io/');
 assert.equal(await (await runInNewContext('networkFirstNavigation(request)', incomplete.context)).text(), 'OLD OFFLINE');
 
