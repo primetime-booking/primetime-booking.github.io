@@ -40,6 +40,14 @@ const organizationSlugFromConfig = window.MINUTA_CONFIG.defaultOrganizationSlug 
 const requestedOrganizationSlug = bookingQuery.has('org')
   ? (/^[a-z0-9][a-z0-9-]{2,62}$/.test(organizationSlugFromQuery) ? organizationSlugFromQuery : '')
   : (/^[a-z0-9][a-z0-9-]{2,62}$/.test(organizationSlugFromConfig) ? organizationSlugFromConfig : '');
+const bookingHelp = document.querySelector('.booking-footer a[href*="help/index.html"]');
+if (bookingHelp && !invalidLinkParameter && !conflictingGroupLink) {
+  const target = new URL(bookingHelp.href);
+  for (const [key, value] of Object.entries({ org:requestedOrganizationSlug, service:requestedServiceId, location:requestedLocationId, provider:requestedPerformerId, group:requestedGroupId })) {
+    if (value) target.searchParams.set(key, value);
+  }
+  bookingHelp.href = target.href;
+}
 const isRepeatBooking = bookingQuery.get('repeat') === '1' && Boolean(requestedServiceId);
 const isFreeSlotsLink = bookingQuery.get('utm_campaign') === 'free_slots' && Boolean(requestedServiceId);
 let bookingAttempt = loadBookingAttempt();

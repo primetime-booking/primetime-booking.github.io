@@ -46,7 +46,9 @@ function clearSessionToken() {
   } catch {}
 }
 function escapeHtml(value) { return String(value || '').replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char])); }
-function money(value) { return `${new Intl.NumberFormat('ru-RU').format(Number(value || 0))} ₽`; }
+const bookingMoneyFormat = new Intl.NumberFormat('ru-RU');
+const bookingDayFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+function money(value) { return `${bookingMoneyFormat.format(Number(value || 0))} ₽`; }
 function formatPhone(value) { let digits = value.replace(/\D/g, '').slice(0, 11); if (!digits) return ''; if (digits[0] === '8') digits = `7${digits.slice(1)}`; if (digits[0] !== '7') digits = `7${digits}`.slice(0, 11); const part = digits.slice(1); return `+7${part.length ? ` (${part.slice(0, 3)}` : ''}${part.length >= 3 ? ')' : ''}${part.length > 3 ? ` ${part.slice(3, 6)}` : ''}${part.length > 6 ? `-${part.slice(6, 8)}` : ''}${part.length > 8 ? `-${part.slice(8, 10)}` : ''}`; }
 function displayPhone(value) { return formatPhone(String(value || '')); }
 function formatCode(value) { const raw = value.replace(/[^0-9a-f]/gi, '').toUpperCase().slice(0, 16); return raw.match(/.{1,4}/g)?.join('-') || ''; }
@@ -67,7 +69,7 @@ function paymentSummary(item) {
   }
   return paymentStatusLabel(item.payment_status);
 }
-function bookingDate(item) { const date = new Date(`${item.booking_date}T12:00:00`); return date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+function bookingDate(item) { const date = new Date(`${item.booking_date}T12:00:00`); return Number.isNaN(date.getTime()) ? date.toLocaleDateString('ru-RU') : bookingDayFormat.format(date); }
 function bookingManageUrl(token) { const url = new URL('booking.html', location.href); url.hash = `token=${encodeURIComponent(token)}`; return url.href; }
 // Accept only a confirmation link. Never navigate to pasted input.
 function personalBookingToken(raw) {
@@ -100,12 +102,18 @@ function bookingMessagesUrl(code) { const url = new URL('messages.html', locatio
 function repeatBookingUrl(serviceId) { const url = new URL('index.html', location.href); url.searchParams.set('service', serviceId); url.searchParams.set('repeat', '1'); return url.href; }
 function ratingStars(value) { const rating = Math.max(0, Math.min(5, Number(value) || 0)); return `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`; }
 
+function validBookingRow(item) {
+  return Boolean(item?.booking_code && item.status && item.booking_date && item.booking_time);
+}
+// Compare the entire escaped row, including action targets and review state.
+// Keys live only as long as their corresponding DOM nodes.
+let renderedBookingRows = new WeakMap();
 function renderBookings(items) {
   const list = $('#clientBookingsList');
   list.hidden = !items.length;
   $('#clientBookingsEmpty').hidden = Boolean(items.length);
   bookingsByToken = new Map(items.filter(item => item.manage_token).map(item => [String(item.manage_token), item]));
-  list.innerHTML = items.map(item => {
+  const rows = items.map(item => {
     const reviewed = Number(item.review_rating) > 0;
     const repeat = item.service_active && /^[0-9a-f-]{36}$/i.test(item.service_id || '')
       ? `<a class="client-booking-action repeat-action" href="${escapeHtml(repeatBookingUrl(item.service_id))}">Записаться снова</a>` : '';
@@ -116,7 +124,21 @@ function renderBookings(items) {
       ? `<a class="client-booking-action" href="${escapeHtml(bookingMessagesUrl(item.booking_code))}">Сообщения</a>` : '';
     const reviewResult = reviewed ? `<div class="client-review-result"><span aria-label="Ваша оценка: ${item.review_rating} из 5">${ratingStars(item.review_rating)}</span>${item.review_text ? `<p>${escapeHtml(item.review_text)}</p>` : ''}</div>` : '';
     return `<article class="client-booking-item status-${escapeHtml(item.status)}"><div class="client-booking-item-head"><span>${escapeHtml(statusLabel(item.status))}</span><small>${escapeHtml(item.performer_name)}</small></div><h2>${escapeHtml(serviceName(item.service_name))}</h2><div class="client-booking-when"><strong>${escapeHtml(bookingDate(item))}</strong><span>${escapeHtml(String(item.booking_time).slice(0, 5))} · ${escapeHtml(item.duration_minutes)} мин</span></div><div class="client-booking-meta"><span>Стоимость <strong>${item.price_rub == null ? 'Уточните у мастера' : escapeHtml(money(item.price_rub))}</strong></span>${Number(item.deposit_amount_rub || 0) > 0 ? `<span>Предоплата <strong>${escapeHtml(paymentSummary(item))}</strong></span>` : ''}</div>${reviewResult}<div class="client-booking-actions">${management}${messages}${repeat}${review}</div></article>`;
-  }).join('');
+  });
+  const existing = Array.from(list.children);
+  if (rows.length === existing.length && rows.length > 1) {
+    const changed = [];
+    rows.forEach((html, i) => { if (renderedBookingRows.get(existing[i]) !== html) changed.push(i); });
+    if (changed.length <= 8) {
+      for (const i of changed) {
+        existing[i].outerHTML = rows[i];
+        renderedBookingRows.set(list.children[i], rows[i]);
+      }
+      return;
+    }
+  }
+  list.innerHTML = rows.join('');
+  Array.from(list.children).forEach((node, i) => renderedBookingRows.set(node, rows[i]));
 }
 
 let bookingsRevision = 0;
@@ -136,7 +158,11 @@ async function loadBookings() {
   }
   $('#clientBookingsLoading').hidden = true;
   if (error) { showError($('#clientBookingsError'), navigator.onLine ? 'Не удалось загрузить записи. Повторите попытку.' : 'Нет соединения с интернетом.'); return false; }
-  renderBookings(data || []);
+  if (!Array.isArray(data) || data.some(item => !validBookingRow(item))) {
+    showError($('#clientBookingsError'), 'Не удалось получить все данные записей. Нажмите «Обновить».');
+    return false;
+  }
+  renderBookings(data);
   return true;
 }
 
@@ -211,10 +237,10 @@ async function openAccount() {
       if (!isCurrent()) return false;
       const context = result.data;
       if (result.error || context?.schema !== 'client-commerce-v1' || context.scope !== 'booking' || !Array.isArray(context.bookings)
-        || context.bookings.length !== 1 || !context.bookings[0]?.booking_code) throw new Error('restore_unconfirmed');
+        || context.bookings.length !== 1 || !validBookingRow(context.bookings[0])) throw new Error('restore_unconfirmed');
       const item = context.bookings[0];
       singleBooking = { booking_code:item.booking_code, performer_name:item.performer_name, service_name:item.service_name,
-        status:['completed','no_show'].includes(item.visit_status) ? item.visit_status : item.status,
+        status:item.status !== 'cancelled' && ['completed','no_show'].includes(item.visit_status) ? item.visit_status : item.status,
         booking_date:item.booking_date, booking_time:item.booking_time, duration_minutes:item.duration_minutes, price_rub:item.total_price_rub };
     } else if (!account.normalized_phone) throw new Error('restore_unconfirmed');
     bookingOnly = Boolean(singleBooking);
@@ -438,9 +464,13 @@ async function rotateCode() {
 
 async function logout(options = {}) {
   const current = sessionToken;
+  renderedBookingRows = new WeakMap();
   clearSessionToken();
   $('#clientRestoreCard').hidden = true;
-  if (current && !options.localOnly) db.rpc('revoke_client_session', { p_session_token: current });
+  if (current && !options.localOnly) {
+    // Consume the lazy RPC once without making local logout wait for the network.
+    void Promise.resolve().then(() => db.rpc('revoke_client_session', { p_session_token: current })).catch(() => {});
+  }
   $('#clientBookingsCard').hidden = true;
   $('#clientLoginCard').hidden = false;
   $('#clientLoginCode').value = '';
